@@ -1,0 +1,822 @@
+<?xml version='1.0'?>
+<robot name="left_arm_hand_contact">
+  <material name="bone">
+    <color rgba="0.78 0.83 0.92 1" />
+  </material>
+  <material name="joint">
+    <color rgba="0.22 0.45 0.75 1" />
+  </material>
+  <material name="thumb">
+    <color rgba="0.92 0.65 0.28 1" />
+  </material>
+  <link name="world" />
+  <link name="forearm">
+    <visual>
+      <origin xyz="0.125 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.007" length="0.25" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" />
+      <geometry>
+        <sphere radius="0.01" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.25 0 0" />
+      <geometry>
+        <sphere radius="0.009" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.1245 0 0" rpy="0 0 0" />
+      <mass value="1.2" />
+      <inertia ixx="7.999999999999999e-05" iyy="0.0072761" izz="0.0072761" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="forearm_pronation" type="revolute">
+    <parent link="elbow_link" />
+    <child link="forearm" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.57" upper="1.57" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="wrist_deviation_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="wrist_deviation" type="revolute">
+    <parent link="forearm" />
+    <child link="wrist_deviation_link" />
+    <origin xyz="0.25 0 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.35" upper="0.52" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="palm">
+    <visual>
+      <origin xyz="0.009 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.005" length="0.018" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.054 -0.0135 0" rpy="0 1.5707963 -0.35877067" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.07689603370785777" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.09 -0.027 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.0565 -0.0045 0" rpy="0 1.5707963 -0.11635517" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.07752418977325723" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.095 -0.009 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.054 0.005 0" rpy="0 1.5707963 0.13800602" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.07269112738154498" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.09 0.01 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.048 0.014 0" rpy="0 1.5707963 0.43662716" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.0662117814289874" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.078 0.028 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.022 -0.025 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.02 -0.0125 0" rpy="0 1.5707963 -1.4121411" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.02531797780234433" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <inertial>
+      <origin xyz="0.05049999993 0.0005 0" rpy="0 0 0" />
+      <mass value="0.25" />
+      <inertia ixx="9.652083333333335e-05" iyy="0.00021552083389714263" izz="0.00030604166723047595" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="wrist_flexion" type="revolute">
+    <parent link="wrist_deviation_link" />
+    <child link="palm" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-1.05" upper="1.22" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="index_mcp_spread_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="index_mcp_spread" type="revolute">
+    <parent link="palm" />
+    <child link="index_mcp_spread_link" />
+    <origin xyz="0.09 -0.027 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.3" upper="0.3" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="index_proximal">
+    <visual>
+      <origin xyz="0.0215 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.043" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.043 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.02374999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="2.921562511136627e-06" izz="2.921562511136627e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="index_mcp_flexion" type="revolute">
+    <parent link="index_mcp_spread_link" />
+    <child link="index_proximal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.17" upper="1.57" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="index_middle">
+    <visual>
+      <origin xyz="0.0125 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.025" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.025 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01474999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="1.1890625069164324e-06" izz="1.1890625069164324e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="index_pip_flexion" type="revolute">
+    <parent link="index_proximal" />
+    <child link="index_middle" />
+    <origin xyz="0.043 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.92" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="index_distal">
+    <visual>
+      <origin xyz="0.009 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.018" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.018 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01124999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="7.340625052752451e-07" izz="7.340625052752451e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="index_dip_flexion" type="revolute">
+    <parent link="index_middle" />
+    <child link="index_distal" />
+    <origin xyz="0.025 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.4" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="index_tip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="index_tip_fixed" type="fixed">
+    <parent link="index_distal" />
+    <child link="index_tip" />
+    <origin xyz="0.018 0 -0.0045" rpy="0 0 0" />
+  </joint>
+  <link name="middle_mcp_spread_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="middle_mcp_spread" type="revolute">
+    <parent link="palm" />
+    <child link="middle_mcp_spread_link" />
+    <origin xyz="0.095 -0.009 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.3" upper="0.3" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="middle_proximal">
+    <visual>
+      <origin xyz="0.0235 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.047" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.047 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.02574999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="3.4165625120744487e-06" izz="3.4165625120744487e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="middle_mcp_flexion" type="revolute">
+    <parent link="middle_mcp_spread_link" />
+    <child link="middle_proximal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.17" upper="1.57" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="middle_middle">
+    <visual>
+      <origin xyz="0.014 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.028" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.028 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01624999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="1.4215625076197985e-06" izz="1.4215625076197985e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="middle_pip_flexion" type="revolute">
+    <parent link="middle_proximal" />
+    <child link="middle_middle" />
+    <origin xyz="0.047 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.92" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="middle_distal">
+    <visual>
+      <origin xyz="0.0095 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.019" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.019 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01174999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="7.915625055097004e-07" izz="7.915625055097004e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="middle_dip_flexion" type="revolute">
+    <parent link="middle_middle" />
+    <child link="middle_distal" />
+    <origin xyz="0.028 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.4" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="middle_tip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="middle_tip_fixed" type="fixed">
+    <parent link="middle_distal" />
+    <child link="middle_tip" />
+    <origin xyz="0.019 0 -0.0045" rpy="0 0 0" />
+  </joint>
+  <link name="ring_mcp_spread_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="ring_mcp_spread" type="revolute">
+    <parent link="palm" />
+    <child link="ring_mcp_spread_link" />
+    <origin xyz="0.09 0.01 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.3" upper="0.3" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="ring_proximal">
+    <visual>
+      <origin xyz="0.022 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.044" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.044 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.02424999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="3.041562511371082e-06" izz="3.041562511371082e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="ring_mcp_flexion" type="revolute">
+    <parent link="ring_mcp_spread_link" />
+    <child link="ring_proximal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.17" upper="1.57" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="ring_middle">
+    <visual>
+      <origin xyz="0.0135 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.027" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.027 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01574999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="1.341562507385343e-06" izz="1.341562507385343e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="ring_pip_flexion" type="revolute">
+    <parent link="ring_proximal" />
+    <child link="ring_middle" />
+    <origin xyz="0.044 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.92" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="ring_distal">
+    <visual>
+      <origin xyz="0.009 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.018" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.018 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01124999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="7.340625052752451e-07" izz="7.340625052752451e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="ring_dip_flexion" type="revolute">
+    <parent link="ring_middle" />
+    <child link="ring_distal" />
+    <origin xyz="0.027 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.4" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="ring_tip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="ring_tip_fixed" type="fixed">
+    <parent link="ring_distal" />
+    <child link="ring_tip" />
+    <origin xyz="0.018 0 -0.0045" rpy="0 0 0" />
+  </joint>
+  <link name="little_mcp_spread_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="little_mcp_spread" type="revolute">
+    <parent link="palm" />
+    <child link="little_mcp_spread_link" />
+    <origin xyz="0.078 0.028 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.3" upper="0.3" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="little_proximal">
+    <visual>
+      <origin xyz="0.017 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.034" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.034 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01924999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="1.95406250902653e-06" izz="1.95406250902653e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="little_mcp_flexion" type="revolute">
+    <parent link="little_mcp_spread_link" />
+    <child link="little_proximal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.17" upper="1.57" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="little_middle">
+    <visual>
+      <origin xyz="0.0105 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.021" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.021 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01274999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="9.140625059786112e-07" izz="9.140625059786112e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="little_pip_flexion" type="revolute">
+    <parent link="little_proximal" />
+    <child link="little_middle" />
+    <origin xyz="0.034 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.92" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="little_distal">
+    <visual>
+      <origin xyz="0.0085 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.017" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0.017 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01074999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="6.790625050407899e-07" izz="6.790625050407899e-07" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="little_dip_flexion" type="revolute">
+    <parent link="little_middle" />
+    <child link="little_distal" />
+    <origin xyz="0.021 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.4" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="little_tip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="little_tip_fixed" type="fixed">
+    <parent link="little_distal" />
+    <child link="little_tip" />
+    <origin xyz="0.017 0 -0.0045" rpy="0 0 0" />
+  </joint>
+  <link name="thumb_cmc_opposition_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_cmc_opposition" type="revolute">
+    <parent link="palm" />
+    <child link="thumb_cmc_opposition_link" />
+    <origin xyz="0.022 -0.025 0" rpy="0 0 -0.65" />
+    <axis xyz="1 0 0" />
+    <limit lower="-0.35" upper="1.22" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="thumb_metacarpal">
+    <visual>
+      <origin xyz="0.02 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.04" />
+      </geometry>
+      <material name="thumb" />
+    </visual>
+    <visual>
+      <origin xyz="0.04 0 0" />
+      <geometry>
+        <sphere radius="0.006" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.02299999995 0 0" rpy="0 0 0" />
+      <mass value="0.025" />
+      <inertia ixx="6e-07" iyy="4.708333351308242e-06" izz="4.708333351308242e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_cmc_flexion" type="revolute">
+    <parent link="thumb_cmc_opposition_link" />
+    <child link="thumb_metacarpal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.35" upper="1.05" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="thumb_mcp_spread_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_mcp_spread" type="revolute">
+    <parent link="thumb_metacarpal" />
+    <child link="thumb_mcp_spread_link" />
+    <origin xyz="0.04 0 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-0.25" upper="0.35" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="thumb_proximal">
+    <visual>
+      <origin xyz="0.015 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.03" />
+      </geometry>
+      <material name="thumb" />
+    </visual>
+    <visual>
+      <origin xyz="0.03 0 0" />
+      <geometry>
+        <sphere radius="0.005" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01749999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.5000000000000004e-07" iyy="1.6562500082059364e-06" izz="1.6562500082059364e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_mcp_flexion" type="revolute">
+    <parent link="thumb_mcp_spread_link" />
+    <child link="thumb_proximal" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-0.17" upper="1.05" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="thumb_distal">
+    <visual>
+      <origin xyz="0.0115 0 0" rpy="0 1.5707963 0" />
+      <geometry>
+        <cylinder radius="0.0035" length="0.023" />
+      </geometry>
+      <material name="thumb" />
+    </visual>
+    <visual>
+      <origin xyz="0.023 0 0" />
+      <geometry>
+        <sphere radius="0.0045" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.01374999995 0 0" rpy="0 0 0" />
+      <mass value="0.015" />
+      <inertia ixx="2.0249999999999997e-07" iyy="1.0465625064475216e-06" izz="1.0465625064475216e-06" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_ip_flexion" type="revolute">
+    <parent link="thumb_proximal" />
+    <child link="thumb_distal" />
+    <origin xyz="0.03 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="1.4" effort="5" velocity="4" />
+    <dynamics damping="0.05" friction="0" />
+  </joint>
+  <link name="thumb_tip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="thumb_tip_fixed" type="fixed">
+    <parent link="thumb_distal" />
+    <child link="thumb_tip" />
+    <origin xyz="0.023 0 -0.0045" rpy="0 0 0" />
+  </joint>
+  <link name="shoulder_yaw_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <link name="shoulder_pitch_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <link name="upper_arm">
+    <visual>
+      <origin xyz=".15 0 0" rpy="0 1.5707963267948966 0" />
+      <geometry>
+        <cylinder radius="0.009" length="0.3" />
+      </geometry>
+      <material name="bone" />
+    </visual>
+    <visual>
+      <origin xyz="0 0 0" />
+      <geometry>
+        <sphere radius="0.012" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <visual>
+      <origin xyz="0.3 0 0" />
+      <geometry>
+        <sphere radius="0.012" />
+      </geometry>
+      <material name="joint" />
+    </visual>
+    <inertial>
+      <origin xyz="0.15 0 0" rpy="0 0 0" />
+      <mass value="2.0" />
+      <inertia ixx="0.000192" iyy="0.017591999999999997" izz="0.017591999999999997" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <link name="elbow_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-08" iyy="1e-08" izz="1e-08" ixy="0" ixz="0" iyz="0" />
+    </inertial>
+  </link>
+  <joint name="shoulder_yaw" type="revolute">
+    <parent link="world" />
+    <child link="shoulder_yaw_link" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.57" upper="1.57" effort="60" velocity="2" />
+    <dynamics damping="0.1" friction="0" />
+  </joint>
+  <joint name="shoulder_pitch" type="revolute">
+    <parent link="shoulder_yaw_link" />
+    <child link="shoulder_pitch_link" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="-2.09" upper="2.09" effort="60" velocity="2" />
+    <dynamics damping="0.1" friction="0" />
+  </joint>
+  <joint name="shoulder_roll" type="revolute">
+    <parent link="shoulder_pitch_link" />
+    <child link="upper_arm" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit lower="-1.57" upper="1.57" effort="60" velocity="2" />
+    <dynamics damping="0.1" friction="0" />
+  </joint>
+  <joint name="elbow_flexion" type="revolute">
+    <parent link="upper_arm" />
+    <child link="elbow_link" />
+    <origin xyz="0.3 0 0" rpy="0 0 0" />
+    <axis xyz="0 1 0" />
+    <limit lower="0" upper="2.62" effort="40" velocity="2" />
+    <dynamics damping="0.1" friction="0" />
+  </joint>
+</robot>
