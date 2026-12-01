@@ -142,6 +142,9 @@ class TrajectoryNode(Node):
         self.thumb_chain = KinematicChain(
             self, "world", "thumb_tip", self.all_joint_names
         )
+        self.tertiary_chain = KinematicChain(
+            self, "world", "thumb_ip_flexion", self.all_joint_names
+        )
 
         # Define the matching initial joint/task positions.
 
@@ -209,7 +212,6 @@ class TrajectoryNode(Node):
         self.q_rest = np.hstack(
             (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
         )
-        self.lam_s = 10
 
         p1_index = [0.125, -0.027, -0.048]
         active_tasks = [1]
@@ -234,7 +236,10 @@ class TrajectoryNode(Node):
         self.p0 = np.hstack(p0_s)
         self.qc = self.q0
         self.e = np.zeros(18)
+        self.e_t = np.zeros(3)
         self.lam = 20
+        self.lam_s = 20
+        self.lam_t = 20
 
         self.T0 = 3
         self.T_cycle = 5
@@ -306,7 +311,7 @@ class TrajectoryNode(Node):
         pc_s, Rc_s, Jv_s, Jw_s, vd_s, wd_s = [], [], [], [], [], []
 
         for i, chain in enumerate(self.chains):
-            pc, Rc, Jv, Jw = chain.fkin(self.q0)
+            pc, Rc, Jv, Jw = chain.fkin(self.qc)
             pc_s.append(pc)
             Rc_s.append(Rc)
             Jw_s.append(Jw)
@@ -318,10 +323,12 @@ class TrajectoryNode(Node):
 
         q_dot_s = self.lam_s * (self.q_rest - self.qc)
 
-        qcdot = (
-            np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
-            + (np.eye(28) - np.linalg.pinv(Jv) @ Jv) @ q_dot_s
-        )
+        Jvt = self.tertiary_chain.fkin(self.qc)
+        q_dot_t = self.lam_t * Jvt @ self.e_t
+
+        qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e) + (
+            np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv
+        ) @ (q_dot_s + q_dot_t)
 
         self.qc += self.dt * qcdot
         pc = np.hstack(pc_s)
