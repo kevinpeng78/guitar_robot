@@ -15,6 +15,7 @@
 import rclpy
 import numpy as np
 import tf2_ros
+from enum import Enum
 
 from math import pi, sin, cos, acos, atan2, sqrt, fmod, exp
 
@@ -24,6 +25,7 @@ from geometry_msgs.msg import PoseStamped, TwistStamped
 from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Header
+from typing import Final
 
 # Grab the Utilities
 from utils.TransformHelpers import *
@@ -31,6 +33,15 @@ from utils.TrajectoryUtils import *
 
 # Grab the general fkin from HW5 P6.
 from final_project_code.KinChain import KinematicChain
+
+
+class Fingers(Enum):
+    wrist = 0
+    index = 1
+    middle = 2
+    ring = 3
+    little = 4
+    thumb = 5
 
 
 #
@@ -44,6 +55,7 @@ from final_project_code.KinChain import KinematicChain
 #
 class TrajectoryNode(Node):
     # Initialization.
+
     def __init__(self, name, future):
         # Initialize the node and store the future object (to end).
         super().__init__(name)
@@ -51,50 +63,6 @@ class TrajectoryNode(Node):
 
         ##############################################################
         # INITIALIZE YOUR TRAJECTORY DATA!
-
-        # build a kinematic chain for each finger
-
-        # self.wrist_joint_names = [
-        #     "shoulder_yaw",
-        #     "shoulder_pitch",
-        #     "shoulder_roll",
-        #     "elbow_flexion",
-        #     "forearm_pronation",
-        #     "wrist_deviation",
-        #     "wrist_flexion",
-        # ]
-        #
-        # self.index_joint_names = [
-        #     "index_mcp_spread",
-        #     "index_mcp_flexion",
-        #     "index_pip_flexion",
-        #     "index_dip_flexion",
-        # ]
-        # self.middle_joint_names = [
-        #     "middle_mcp_spread",
-        #     "middle_mcp_flexion",
-        #     "middle_pip_flexion",
-        #     "middle_dip_flexion",
-        # ]
-        # self.ring_joint_names = [
-        #     "ring_mcp_spread",
-        #     "ring_mcp_flexion",
-        #     "ring_pip_flexion",
-        #     "ring_dip_flexion",
-        # ]
-        # self.little_joint_names = [
-        #     "little_mcp_spread",
-        #     "little_mcp_flexion",
-        #     "little_pip_flexion",
-        #     "little_dip_flexion",
-        # ]
-        # self.thumb_joint_names = [
-        #     "thumb_cmc_opposition",
-        #     "thumb_cmc_flexion",
-        #     "thumb_mcp_spread",
-        #     "thumb_mcp_flexion",
-        #     "thumb_ip_flexion",
-        # ]
 
         self.all_joint_names = [
             "shoulder_yaw",
@@ -135,7 +103,9 @@ class TrajectoryNode(Node):
         self.middle_chain = KinematicChain(
             self, "world", "middle_tip", self.all_joint_names
         )
-        self.ring_chain = KinematicChain(self, "palm", "ring_tip", self.all_joint_names)
+        self.ring_chain = KinematicChain(
+            self, "world", "ring_tip", self.all_joint_names
+        )
         self.little_chain = KinematicChain(
             self, "world", "little_tip", self.all_joint_names
         )
@@ -143,7 +113,7 @@ class TrajectoryNode(Node):
             self, "world", "thumb_tip", self.all_joint_names
         )
         self.tertiary_chain = KinematicChain(
-            self, "world", "thumb_ip_flexion", self.all_joint_names
+            self, "world", "thumb_distal", self.all_joint_names
         )
 
         # Define the matching initial joint/task positions.
@@ -156,14 +126,31 @@ class TrajectoryNode(Node):
             self.little_chain,
             self.thumb_chain,
         ]
-        # self.joints = [
-        #     self.wrist_joint_names,
-        #     self.index_joint_names,
-        #     self.middle_joint_names,
-        #     self.ring_joint_names,
-        #     self.little_joint_names,
-        #     self.thumb_joint_names,
-        # ]
+
+        self.targets = {
+            (2, 1): (-0.0257, 0.3695, -0.1046),
+            (3, 1): (-0.0256, 0.3704, -0.1118),
+            (1, 2): (0.0066, 0.3575, -0.0979),
+            (2, 2): (0.0067, 0.3584, -0.1052),
+            (3, 2): (0.0068, 0.3592, -0.1125),
+            (4, 2): (0.0070, 0.3601, -0.1198),
+            (5, 2): (0.0071, 0.3609, -0.1271),
+            (1, 3): (0.0372, 0.3469, -0.0982),
+            (2, 3): (0.0374, 0.3478, -0.1057),
+            (5, 3): (0.0377, 0.3504, -0.1281),
+            (6, 3): (0.0378, 0.3513, -0.1356),
+        }
+
+        self.chords = {
+            #       index            middle           ring
+            "C": {1: (2, 1), 2: (4, 2), 3: (5, 3)},
+            "Am": {1: (2, 1), 2: (4, 2), 3: (3, 2)},
+            "G": {1: (5, 2), 2: (6, 3), 3: (1, 3)},
+            "D": {1: (3, 2), 2: (1, 2), 3: (2, 3)},
+            "A": {1: (4, 2), 2: (3, 2), 3: (2, 2)},
+            "E": {1: (3, 1), 2: (5, 2), 3: (4, 2)},
+            "Em": {2: (5, 2), 3: (4, 2)},
+        }
 
         self.p0_s = []
         self.q0_s = []
@@ -215,17 +202,19 @@ class TrajectoryNode(Node):
 
         p1_index = [0.125, -0.027, -0.048]
         active_tasks = [1]
+        self.NUM_FINGERS = 6
 
         self.W = np.diag(
             np.hstack(
                 [
                     (0, 0, 0) if joint_idx not in active_tasks else (1, 1, 1)
-                    for joint_idx in range(6)
+                    for joint_idx in range(self.NUM_FINGERS)
                 ]
             )
         )
 
-        self.p1 = np.array([0, 0, 0] + p1_index + [0] * 12)
+        # self.p1 = np.array([0, 0, 0] + p1_index + [0] * 12)
+        self.p1 = self.chord_targets("C")
 
         self.q0 = np.zeros(len(self.all_joint_names))
         p0_s = []
@@ -239,7 +228,7 @@ class TrajectoryNode(Node):
         self.e_t = np.zeros(3)
         self.lam = 20
         self.lam_s = 20
-        self.lam_t = 20
+        self.lam_t = [20, 5, 5]
 
         self.T0 = 3
         self.T_cycle = 5
@@ -278,6 +267,37 @@ class TrajectoryNode(Node):
         self.get_logger().info(
             "Running with dt of %f seconds (%fHz)" % (self.dt, 1 / self.dt)
         )
+
+    def set_active_fingers(self, used_fingers: list):
+        return np.diag(
+            np.hstack(
+                [
+                    (0, 0, 0) if finger_idx not in used_fingers else (1, 1, 1)
+                    for finger_idx in range(self.NUM_FINGERS)
+                ]
+            )
+        )
+
+    def chord_targets(self, name):
+        used_fingers = self.chords[name].keys()
+        self.W = np.diag(
+            np.hstack(
+                [
+                    (0, 0, 0) if finger_idx not in used_fingers else (1, 1, 1)
+                    for finger_idx in range(self.NUM_FINGERS)
+                ]
+            )
+        )
+
+        full_x = [
+            (
+                self.targets[self.chords[name][finger_idx]]
+                if finger_idx in used_fingers
+                else (0, 0, 0)
+            )
+            for finger_idx in range(self.NUM_FINGERS)
+        ]
+        return np.hstack(full_x)
 
     # Shutdown
     def shutdown(self):
@@ -319,19 +339,38 @@ class TrajectoryNode(Node):
 
         Jv = np.vstack(Jv_s)
 
-        # qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
-
         q_dot_s = self.lam_s * (self.q_rest - self.qc)
+        pc = np.hstack(pc_s)
 
-        Jvt = self.tertiary_chain.fkin(self.qc)
-        q_dot_t = self.lam_t * Jvt @ self.e_t
+        x_tip, _, Jv_t, _ = self.tertiary_chain.fkin(self.qc)
+        # R_TARGET = 3
+        # THETA_TARGET = np.pi / 2
+        # x_com = self.W @ pc
+
+        x_hat = np.array((1, 0, 0)).reshape(3, 1)
+        y_hat = np.array((0, 1, 0)).reshape(3, 1)
+        z_hat = np.array((0, 0, 1)).reshape(3, 1)
+        x_tip = x_tip.reshape(3, 1)
+        radial_term = (
+            self.lam_t[0] * 2 * x_tip.T @ (x_hat @ x_hat.T + y_hat @ y_hat.T) @ Jv_t
+        )
+        theta_term = (
+            self.lam_t[1]
+            / (1 + ((x_tip.T @ x_hat) / (x_tip.T @ y_hat)) ** 2)
+            * (
+                (x_tip.T @ y_hat @ x_hat.T - x_tip.T @ x_hat @ y_hat.T)
+                / (x_tip.T @ y_hat) ** 2
+            )
+            @ Jv_t
+        )
+        axial_term = self.lam_t[2] * z_hat.T @ Jv_t
+        q_dot_t = (radial_term + theta_term + axial_term).ravel()
 
         qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e) + (
             np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv
         ) @ (q_dot_s + q_dot_t)
 
         self.qc += self.dt * qcdot
-        pc = np.hstack(pc_s)
         self.e = ep(pd, pc)
 
         # qcdot = np.linalg.pinv(Jv) @ (vd + self.lam * self.e)
