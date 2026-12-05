@@ -26,6 +26,7 @@ from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Header
 from typing import Final
+import matplotlib.pyplot as plt
 
 # Grab the Utilities
 from utils.TransformHelpers import *
@@ -116,6 +117,18 @@ class TrajectoryNode(Node):
             self, "world", "thumb_distal", self.all_joint_names
         )
 
+        knuckle_joints = ["index", "middle", "ring", "little"]
+        self.knuckles = [
+            KinematicChain(self, "world", f"{finger_name}_middle", self.all_joint_names)
+            for finger_name in knuckle_joints
+        ]
+        self.mcp_chains = [
+            KinematicChain(
+                self, "world", f"{finger_name}_mcp_spread_link", self.all_joint_names
+            )
+            for finger_name in knuckle_joints
+        ]
+
         # Define the matching initial joint/task positions.
 
         self.chains = [
@@ -200,21 +213,19 @@ class TrajectoryNode(Node):
             (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
         )
 
-        p1_index = [0.125, -0.027, -0.048]
-        active_tasks = [1]
         self.NUM_FINGERS = 6
 
-        self.W = np.diag(
-            np.hstack(
-                [
-                    (0, 0, 0) if joint_idx not in active_tasks else (1, 1, 1)
-                    for joint_idx in range(self.NUM_FINGERS)
-                ]
-            )
-        )
+        self.W = None
 
-        # self.p1 = np.array([0, 0, 0] + p1_index + [0] * 12)
-        self.p1 = self.chord_targets("C")
+        # Chord Targets -- chord name: time to move to chord, time to release chord
+
+        self.song = {"C": (0, 3), "D": (3, 7)}
+
+        self.chord_targets = {
+            i: (self.define_chord_positions(name), time_pair[0], time_pair[1])
+            for i, (name, time_pair) in enumerate(self.song.items())
+        }
+        self.curr_chord_idx = 0
 
         self.q0 = np.zeros(len(self.all_joint_names))
         p0_s = []
@@ -227,11 +238,9 @@ class TrajectoryNode(Node):
         self.e = np.zeros(18)
         self.e_t = np.zeros(3)
         self.lam = 20
-        self.lam_s = 20
-        self.lam_t = [20, 5, 5]
-
-        self.T0 = 3
-        self.T_cycle = 5
+        self.lam_s = 10
+        self.lam_t = [10, 3, 3]
+        self.lam_q = 0.01
 
         ##############################################################
         # Setup the logistics of the node:
@@ -252,6 +261,8 @@ class TrajectoryNode(Node):
             for name in self.tip_names
         }
 
+        self.pd_data = []
+
         # Wait for a connection to happen.  This isn't necessary, but
         # means we don't start until the rest of the system is ready.
         self.get_logger().info("Waiting for a /joint_states subscriber...")
@@ -267,6 +278,7 @@ class TrajectoryNode(Node):
         self.get_logger().info(
             "Running with dt of %f seconds (%fHz)" % (self.dt, 1 / self.dt)
         )
+        self.TIME_TO_REACH_CHORD = 1
 
     def set_active_fingers(self, used_fingers: list):
         return np.diag(
@@ -278,7 +290,7 @@ class TrajectoryNode(Node):
             )
         )
 
-    def chord_targets(self, name):
+    def define_chord_positions(self, name):
         used_fingers = self.chords[name].keys()
         self.W = np.diag(
             np.hstack(
@@ -305,6 +317,39 @@ class TrajectoryNode(Node):
         self.timer.destroy()
         self.destroy_node()
 
+    def repulsion(self, q):
+        # consider knuckle 1 to be the "base"
+        # forces only push away from index (from index to little)
+        tau = np.zeros(len(q))
+        for i, (knuckle_chain, mcp_chain) in enumerate(
+            zip(self.knuckles, self.mcp_chains)
+        ):
+            # ignore the index
+            if i == 0:
+                continue
+
+            (x_curr_knuckle, _, _, _) = knuckle_chain.fkin(q)
+            (x_MCP, _, Jv, _) = mcp_chain.fkin(q)
+            Fwrist = 0
+            Twrist = 0
+            for j in range(1, i + 1):
+                (x_neighbor, _, _, _) = self.knuckles[i - j].fkin(q)
+                d = np.linalg.norm(x_curr_knuckle - x_neighbor)
+                F = (x_curr_knuckle - x_neighbor) / d**2
+
+                # Map the repulsion force acting at knuckle to the equivalent force
+                # and torque acting at the mcp_sprea;
+                knuckle_to_mcp = x_curr_knuckle - x_MCP
+                Fwrist += F
+                # Twrist += np.cross(knuckle_to_mcp, F)
+
+            # Convert the force/torque to joint torques (J^T).
+            # tau += np.vstack((Jv, Jw)).T @ np.concatenate((Fwrist, Twrist))
+            tau += Jv.T @ Fwrist
+
+        # Return the joint torques.
+        return tau
+
     # Update - send a new joint command every time step.
     def update(self):
         # Increment time.  We do so explicitly to avoid system jitter.
@@ -314,16 +359,84 @@ class TrajectoryNode(Node):
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
 
-        # # Stop everything after 11s - makes the graphing nicer.
-        # if self.t > 13.0:
-        #     self.future.set_result("Trajectory has ended")
-        #     return
+        # Stop everything after 11s - makes the graphing nicer.
+        if self.t > 10.0:
+            fig, axs = plt.subplots(3)
+            self.pd_data = np.array(self.pd_data)
+            time = np.linspace(0, self.t, self.pd_data.shape[0])
+            print(self.pd_data.shape)
+            FINGER_NAMES = {
+                0: "wrist",
+                1: "index",
+                2: "middle",
+                3: "ring",
+                4: "little",
+                5: "thumb",
+            }
+            for finger_idx in range(1, 5):
+                axs[0].plot(
+                    time,
+                    self.pd_data[:, finger_idx * 3],
+                    label=FINGER_NAMES[finger_idx],
+                )
+                axs[1].plot(
+                    time,
+                    self.pd_data[:, finger_idx * 3 + 1],
+                    label=FINGER_NAMES[finger_idx],
+                )
+                axs[2].plot(
+                    time,
+                    self.pd_data[:, finger_idx * 3 + 2],
+                    label=FINGER_NAMES[finger_idx],
+                )
+            axs[0].set_ylabel("x")
+            axs[1].set_ylabel("y")
+            axs[2].set_ylabel("z")
+            plt.legend()
+            plt.savefig("my_plot.png", dpi=300, bbox_inches="tight")
+            plt.show()
 
-        t_wrap = self.t % self.T0
-        (s0, s0dot) = goto(t_wrap, self.T0, 0.0, 1.0)
+            self.future.set_result("Trajectory has ended")
+            return
 
-        pd = self.p0 + (self.p1 - self.p0) * s0
-        vd = (self.p1 - self.p0) * s0dot
+        # get the last chord end time
+        FINAL_END_TIME = self.chord_targets[len(self.chord_targets) - 1][2]
+        FIRST_END_TIME = self.chord_targets[0][2]
+        t_wrap = self.t % FINAL_END_TIME
+
+        if (
+            t_wrap < FIRST_END_TIME
+            and self.curr_chord_idx == len(self.chord_targets) - 1
+        ):
+            # go to next chord
+            self.curr_chord_idx = (self.curr_chord_idx + 1) % len(self.chord_targets)
+
+        print(
+            f"t: {t_wrap} | chord: {self.curr_chord_idx} | prev_chord: {(self.curr_chord_idx - 1) % len(self.chord_targets)}"
+        )
+
+        curr_chord_pos, chord_start, chord_end = self.chord_targets[self.curr_chord_idx]
+
+        (s0, s0dot) = goto(t_wrap - chord_start, self.TIME_TO_REACH_CHORD, 0.0, 1.0)
+
+        prev_chord_pos, _, _ = self.chord_targets[
+            (self.curr_chord_idx - 1) % len(self.chord_targets)
+        ]
+
+        if t_wrap >= chord_end:
+            # go to next chord
+            self.curr_chord_idx = (self.curr_chord_idx + 1) % len(self.chord_targets)
+        # if on the last chord and it wraps around go to next chord
+
+        # avoid issues with wrapping
+        if t_wrap > chord_start + self.TIME_TO_REACH_CHORD:
+            # hold chord position
+            pd = curr_chord_pos
+            vd = np.zeros(self.NUM_FINGERS * 3)
+        else:
+            print(s0)
+            pd = prev_chord_pos + (curr_chord_pos - prev_chord_pos) * s0
+            vd = (curr_chord_pos - prev_chord_pos) * s0dot
 
         Rd = Reye()
         wd = np.zeros(3)
@@ -366,17 +479,29 @@ class TrajectoryNode(Node):
         axial_term = self.lam_t[2] * z_hat.T @ Jv_t
         q_dot_t = (radial_term + theta_term + axial_term).ravel()
 
-        qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e) + (
-            np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv
-        ) @ (q_dot_s + q_dot_t)
+        tau = self.repulsion(self.qc)
+        q_dot_q = self.lam_q * tau
+
+        print(np.linalg.pinv(self.W @ Jv).shape)
+
+        # qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e) + (
+        #     np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv
+        # ) @ (q_dot_s + q_dot_t + q_dot_q)
+        qcdot = (
+            np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
+            + (np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv) @ q_dot_q
+            + (
+                np.eye(28)
+                - (np.linalg.pinv((self.W @ Jv) + tau.T) @ (self.W @ Jv + tau))
+            )
+            @ (q_dot_s + q_dot_t)
+        )
+
+        # qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
 
         self.qc += self.dt * qcdot
         self.e = ep(pd, pc)
-
-        # qcdot = np.linalg.pinv(Jv) @ (vd + self.lam * self.e)
-        # self.e = ep(pd, pc)
-        # Jw = np.hstack(Jw_s)
-        # Rc = np.hstack(Rc_s)
+        self.pd_data.append(pd)
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
@@ -399,6 +524,7 @@ class TrajectoryNode(Node):
             self.twist_pubs[name].publish(
                 TwistStamped(header=header, twist=Twist_from_vw(vd, wd))
             )
+
             # self.tfbroad.sendTransform(
             #     TransformStamped(
             #         header=header,
@@ -406,7 +532,6 @@ class TrajectoryNode(Node):
             #         transform=Transform_from_Rp(Rd, pd),
             #     )
             # )
-            #
 
 
 #
