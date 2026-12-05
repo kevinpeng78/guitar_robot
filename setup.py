@@ -9,6 +9,7 @@ package_name = "final_project_code"
 # a list of files to place into that folder.
 otherfiles = [
     ("share/" + package_name + "/launch", glob("launch/*")),
+    ("share/" + package_name + "/rviz", glob("rviz/*.rviz")),
     ("share/" + package_name + "/urdf", glob("urdf/*")),
     ("share/" + package_name + "/meshes", glob("meshes/*")),
     ("share/" + package_name + "/guitar_meshes", glob("guitar_meshes/*")),
