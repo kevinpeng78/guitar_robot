@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<robot name="guitar_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="left_hand_wrist_forearm.urdf" />
+  <xacro:include filename="guitar_fretboard.urdf" />
+
+  <!-- Nut pose in the shoulder frame, aligned with the curled hand at q_rest.
+       Board +X runs from the index toward the little finger, +Z toward the fingertips. -->
+  <xacro:arg name="board_xyz" default="0.146111 0.316052 -0.134943" />
+  <xacro:arg name="board_rpy" default="-1.584216 0.136577 -0.231819" />
+  <joint name="world_to_fretboard" type="fixed">
+    <parent link="world" />
+    <child link="fretboard_base" />
+    <origin xyz="$(arg board_xyz)" rpy="$(arg board_rpy)" />
+  </joint>
+</robot>
