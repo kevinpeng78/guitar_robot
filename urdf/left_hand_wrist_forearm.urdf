@@ -10,6 +10,20 @@
     <color rgba="0.92 0.65 0.28 1" />
   </material>
   <link name="world" />
+
+    <link name="fretboard">
+        <visual>
+        <origin xyz="-0.057821 0.379461 -0.114779" rpy="-1.482948 0.023231 -0.330954"/>
+            <geometry>
+                <mesh filename="package://final_project_code/guitar_meshes/fretboard_assembly.dae" scale="1 1 1"/>
+            </geometry>
+        </visual>
+    </link>
+    <joint name="fretboard_fixed" type="fixed">
+        <parent link="world" />
+        <child link="fretboard" />
+    </joint>
+
   <link name="forearm">
     <visual>
       <origin xyz="0.125 0 0" rpy="0 1.5707963 0" />
@@ -819,4 +833,5 @@
     <limit lower="0" upper="2.62" effort="40" velocity="2" />
     <dynamics damping="0.1" friction="0" />
   </joint>
+
 </robot>

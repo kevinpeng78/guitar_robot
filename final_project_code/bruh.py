@@ -215,32 +215,51 @@ class TrajectoryNode(Node):
 
         self.NUM_FINGERS = 6
 
-        self.W = None
-
         # Chord Targets -- chord name: time to move to chord, time to release chord
 
         self.song = {"C": (0, 3), "D": (3, 7)}
 
         self.chord_targets = {
-            i: (self.define_chord_positions(name), time_pair[0], time_pair[1])
+            i: (*self.define_chord_positions(name), time_pair[0], time_pair[1])
             for i, (name, time_pair) in enumerate(self.song.items())
         }
         self.curr_chord_idx = 0
 
         self.q0 = np.zeros(len(self.all_joint_names))
-        p0_s = []
+        p0_s, R0_s = [], []
         for i, chain in enumerate(self.chains):
-            (p0, _, _, _) = chain.fkin(self.q0)
+            (p0, R0, _, _) = chain.fkin(self.q0)
             p0_s.append(p0)
+            R0_s.append(R0)
 
         self.p0 = np.hstack(p0_s)
+        self.R0 = np.hstack(R0_s)
         self.qc = self.q0
-        self.e = np.zeros(18)
+        self.ep = np.zeros(self.NUM_FINGERS * 3)
+        self.eR = np.zeros(self.NUM_FINGERS * 2)
         self.e_t = np.zeros(3)
         self.lam = 20
         self.lam_s = 10
         self.lam_t = [10, 3, 3]
         self.lam_q = 0.01
+
+        self.last_chord_R_s = None
+
+        self.N_FRETBOARD = -np.array(
+            [0.325620, 0.941424, 0.087711]
+        )  # normal to fretboard
+        self.N_NUT_TO_BRIDGE = np.array(
+            [0.945478, -0.324858, -0.023229]
+        )  # from nut to bridge
+        third_n = np.cross(self.N_FRETBOARD, self.N_NUT_TO_BRIDGE)
+        third_n /= np.linalg.norm(third_n)
+
+        self.T_initialization = 3
+        self.NOMINAL_R = np.column_stack(
+            (self.N_FRETBOARD, self.N_NUT_TO_BRIDGE, third_n)
+        )
+
+        print(self.NOMINAL_R)
 
         ##############################################################
         # Setup the logistics of the node:
@@ -280,27 +299,19 @@ class TrajectoryNode(Node):
         )
         self.TIME_TO_REACH_CHORD = 1
 
-    def set_active_fingers(self, used_fingers: list):
-        return np.diag(
-            np.hstack(
-                [
-                    (0, 0, 0) if finger_idx not in used_fingers else (1, 1, 1)
-                    for finger_idx in range(self.NUM_FINGERS)
-                ]
-            )
-        )
-
     def define_chord_positions(self, name):
         used_fingers = self.chords[name].keys()
-        self.W = np.diag(
+        W_square = np.diag(
             np.hstack(
                 [
-                    (0, 0, 0) if finger_idx not in used_fingers else (1, 1, 1)
+                    [0] * 3 if finger_idx not in used_fingers else [1] * 3
                     for finger_idx in range(self.NUM_FINGERS)
                 ]
             )
         )
-
+        # remove the "x axis"
+        keep_mask = [False if i % 3 == 0 else True for i in range(self.NUM_FINGERS * 3)]
+        W_2_dof = W_square[:, keep_mask]
         full_x = [
             (
                 self.targets[self.chords[name][finger_idx]]
@@ -309,7 +320,7 @@ class TrajectoryNode(Node):
             )
             for finger_idx in range(self.NUM_FINGERS)
         ]
-        return np.hstack(full_x)
+        return W_square, W_2_dof, np.hstack(full_x)
 
     # Shutdown
     def shutdown(self):
@@ -360,11 +371,10 @@ class TrajectoryNode(Node):
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
 
         # Stop everything after 11s - makes the graphing nicer.
-        if self.t > 10.0:
+        if self.t > self.T_initialization:
             fig, axs = plt.subplots(3)
             self.pd_data = np.array(self.pd_data)
             time = np.linspace(0, self.t, self.pd_data.shape[0])
-            print(self.pd_data.shape)
             FINGER_NAMES = {
                 0: "wrist",
                 1: "index",
@@ -399,108 +409,164 @@ class TrajectoryNode(Node):
             self.future.set_result("Trajectory has ended")
             return
 
-        # get the last chord end time
-        FINAL_END_TIME = self.chord_targets[len(self.chord_targets) - 1][2]
-        FIRST_END_TIME = self.chord_targets[0][2]
-        t_wrap = self.t % FINAL_END_TIME
+        vd = np.zeros(self.NUM_FINGERS * 3)
 
-        if (
-            t_wrap < FIRST_END_TIME
-            and self.curr_chord_idx == len(self.chord_targets) - 1
-        ):
-            # go to next chord
-            self.curr_chord_idx = (self.curr_chord_idx + 1) % len(self.chord_targets)
+        # flag to record the chord position
+        record_chord_pos = False
 
-        print(
-            f"t: {t_wrap} | chord: {self.curr_chord_idx} | prev_chord: {(self.curr_chord_idx - 1) % len(self.chord_targets)}"
-        )
+        wd_s, Rd_s = [], []
+        W_p, W_s = None, None
+        if self.t < self.T_initialization:
+            (s, sdot) = goto(self.t, self.T_initialization, 0.0, 1.0)
+            # the first chord position is actually the last one in the loop
+            W_p, W_s, first_chord_pos, _, _ = self.chord_targets[
+                len(self.chord_targets) - 1
+            ]
+            pd = self.p0 + (first_chord_pos - self.p0) * s
+            vd = (first_chord_pos - self.p0) * sdot
 
-        curr_chord_pos, chord_start, chord_end = self.chord_targets[self.curr_chord_idx]
+            for i in range(self.NUM_FINGERS):
+                n, alpha = axisangle_from_R(self.NOMINAL_R)
+                Rd_s.append(Rotn(n, alpha * s))
+                wd_s.append(n * alpha * sdot)
+            record_chord_pos = True
 
-        (s0, s0dot) = goto(t_wrap - chord_start, self.TIME_TO_REACH_CHORD, 0.0, 1.0)
-
-        prev_chord_pos, _, _ = self.chord_targets[
-            (self.curr_chord_idx - 1) % len(self.chord_targets)
-        ]
-
-        if t_wrap >= chord_end:
-            # go to next chord
-            self.curr_chord_idx = (self.curr_chord_idx + 1) % len(self.chord_targets)
-        # if on the last chord and it wraps around go to next chord
-
-        # avoid issues with wrapping
-        if t_wrap > chord_start + self.TIME_TO_REACH_CHORD:
-            # hold chord position
-            pd = curr_chord_pos
-            vd = np.zeros(self.NUM_FINGERS * 3)
         else:
-            print(s0)
-            pd = prev_chord_pos + (curr_chord_pos - prev_chord_pos) * s0
-            vd = (curr_chord_pos - prev_chord_pos) * s0dot
+            # get the last chord end time
+            FINAL_END_TIME = self.chord_targets[len(self.chord_targets) - 1][-1]
+            FIRST_END_TIME = self.chord_targets[0][-1]
+            t_wrap = (self.t - self.T_initialization) % FINAL_END_TIME
 
-        Rd = Reye()
-        wd = np.zeros(3)
+            if (
+                t_wrap < FIRST_END_TIME
+                and self.curr_chord_idx == len(self.chord_targets) - 1
+            ):
+                # go to next chord
+                self.curr_chord_idx = (self.curr_chord_idx + 1) % len(
+                    self.chord_targets
+                )
 
-        pc_s, Rc_s, Jv_s, Jw_s, vd_s, wd_s = [], [], [], [], [], []
+            W_p, W_s, curr_chord_pos, chord_start, chord_end = self.chord_targets[
+                self.curr_chord_idx
+            ]
+
+            (s, sdot) = goto(t_wrap - chord_start, self.TIME_TO_REACH_CHORD, 0.0, 1.0)
+
+            _, _, prev_chord_pos, _, _ = self.chord_targets[
+                (self.curr_chord_idx - 1) % len(self.chord_targets)
+            ]
+
+            if t_wrap >= chord_end:
+                # go to next chord
+                self.curr_chord_idx = (self.curr_chord_idx + 1) % len(
+                    self.chord_targets
+                )
+            # if on the last chord and it wraps around go to next chord
+
+            # avoid issues with wrapping
+            if t_wrap > chord_start + self.TIME_TO_REACH_CHORD:
+                # hold chord position
+                pd = curr_chord_pos
+                vd = np.zeros(self.NUM_FINGERS * 3)
+                wd = np.zeros(self.NUM_FINGERS * 3)
+                record_chord_pos = True
+            else:
+                pd = prev_chord_pos + (curr_chord_pos - prev_chord_pos) * s
+                vd = (curr_chord_pos - prev_chord_pos) * sdot
+
+            for i in range(self.NUM_FINGERS):
+                R_target = self.last_chord_R_s[i].T @ self.NOMINAL_R
+                n, alpha = axisangle_from_R(R_target)
+                Rd_s.append(Rotn(n, alpha * s))
+                wd_s.append(n * alpha * sdot)
+
+        wd = np.hstack(wd_s)
+
+        pc_s, Rc_s, Jv_s, Jw_s, vd_s = [], [], [], [], []
+        N_SELECT = np.array(((0, 1, 0), (0, 0, 1)))
+
+        modified_w = []
 
         for i, chain in enumerate(self.chains):
             pc, Rc, Jv, Jw = chain.fkin(self.qc)
             pc_s.append(pc)
             Rc_s.append(Rc)
-            Jw_s.append(Jw)
+            Jw_s.append(N_SELECT @ Rc.T @ Jw)
+            modified_w.append(N_SELECT @ Rc.T @ wd_s[i])
             Jv_s.append(Jv)
 
-        Jv = np.vstack(Jv_s)
+        print(s)
+        print(Rd_s[1])
+        print(Rc_s[1])
+        print()
 
-        q_dot_s = self.lam_s * (self.q_rest - self.qc)
+        Jv = np.vstack(Jv_s)
+        Jw = np.vstack(Jw_s)
+        # gamma = 0.00
+        # J_damped = (
+        #     np.linalg.inv(J6D_active.T @ J6D_active + gamma**2 * np.eye(28))
+        #     @ J6D_active.T
+        # )
+        wd = np.hstack(modified_w)
         pc = np.hstack(pc_s)
 
-        x_tip, _, Jv_t, _ = self.tertiary_chain.fkin(self.qc)
-        # R_TARGET = 3
-        # THETA_TARGET = np.pi / 2
-        # x_com = self.W @ pc
+        q_dot_q = self.lam_s * (self.q_rest - self.qc)
 
-        x_hat = np.array((1, 0, 0)).reshape(3, 1)
-        y_hat = np.array((0, 1, 0)).reshape(3, 1)
-        z_hat = np.array((0, 0, 1)).reshape(3, 1)
+        x_tip, _, Jv_s, _ = self.thumb_chain.fkin(self.qc)
+
+        x_nut = np.array([-0.057821, 0.379461, -0.114779]).reshape(3, 1)
+
+        n_nut_to_bridge = self.N_NUT_TO_BRIDGE.reshape(3, 1)
+
         x_tip = x_tip.reshape(3, 1)
-        radial_term = (
-            self.lam_t[0] * 2 * x_tip.T @ (x_hat @ x_hat.T + y_hat @ y_hat.T) @ Jv_t
-        )
-        theta_term = (
-            self.lam_t[1]
-            / (1 + ((x_tip.T @ x_hat) / (x_tip.T @ y_hat)) ** 2)
-            * (
-                (x_tip.T @ y_hat @ x_hat.T - x_tip.T @ x_hat @ y_hat.T)
-                / (x_tip.T @ y_hat) ** 2
+        R = 0.025
+
+        w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge
+        grad_radial_cost = (
+            -100
+            * Jv_s.T
+            @ (
+                4
+                * (w.T @ w - R**2)
+                * (np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T)
+                @ w
             )
-            @ Jv_t
         )
-        axial_term = self.lam_t[2] * z_hat.T @ Jv_t
-        q_dot_t = (radial_term + theta_term + axial_term).ravel()
+        q_dot_t = grad_radial_cost.ravel()
 
         tau = self.repulsion(self.qc)
         q_dot_q = self.lam_q * tau
 
-        print(np.linalg.pinv(self.W @ Jv).shape)
+        if record_chord_pos:
+            self.last_chord_R_s = Rc_s
 
-        # qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e) + (
-        #     np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv
-        # ) @ (q_dot_s + q_dot_t + q_dot_q)
+        active_Jv = W_p @ Jv
+
+        q_dot_s = np.linalg.pinv(W_s @ Jw) @ W_s @ (wd + self.lam * self.eR)
+        combined_primary_secondary_space = np.vstack((W_p @ Jv, W_s @ Jw))
+
         qcdot = (
-            np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
-            + (np.eye(28) - np.linalg.pinv(self.W @ Jv) @ self.W @ Jv) @ q_dot_q
+            np.linalg.pinv(active_Jv) @ (W_p @ vd + self.lam * self.ep)  # primary task
+            + (np.eye(28) - np.linalg.pinv(active_Jv) @ active_Jv)
+            @ q_dot_s  # project second task into null space of primary task
             + (
                 np.eye(28)
-                - (np.linalg.pinv((self.W @ Jv) + tau.T) @ (self.W @ Jv + tau))
+                - np.linalg.pinv(combined_primary_secondary_space)
+                @ (combined_primary_secondary_space)
             )
-            @ (q_dot_s + q_dot_t)
+            @ q_dot_t
         )
 
-        # qcdot = np.linalg.pinv(self.W @ Jv) @ (self.W @ vd + self.lam * self.e)
-
         self.qc += self.dt * qcdot
-        self.e = ep(pd, pc)
+        total_err_R = []
+        for i in range(self.NUM_FINGERS):
+            err_R = np.cross(
+                Rc_s[i][:, 0], self.N_FRETBOARD
+            )  # get x axis vector and check its alignment with n
+            total_err_R.append(N_SELECT @ Rc_s[i].T @ err_R)
+        # self.e = np.concatenate((err_p, np.hstack(total_err_R)))
+        self.eR = np.hstack(total_err_R)
+        self.ep = ep(pd, pc)
         self.pd_data.append(pd)
 
         ##############################################################
@@ -517,7 +583,7 @@ class TrajectoryNode(Node):
                 velocity=qcdot.tolist(),
             )
         )
-        for name, Rd, pd, vd, wd in zip(self.tip_names, Rc_s, pc_s, vd_s, wd_s):
+        for name, Rd, pd, vd, wd in zip(self.tip_names, Rd_s, pc_s, vd_s, wd_s):
             self.pose_pubs[name].publish(
                 PoseStamped(header=header, pose=Pose_from_Rp(Rd, pd))
             )
