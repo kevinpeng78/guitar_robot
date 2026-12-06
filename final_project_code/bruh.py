@@ -244,7 +244,9 @@ class TrajectoryNode(Node):
         self.lam_q = 0.01
 
         self.last_chord_R_s = None
+        self.T_initialization = 3
 
+        # definitions for computing orientation targets
         self.N_FRETBOARD = -np.array(
             [0.325620, 0.941424, 0.087711]
         )  # normal to fretboard
@@ -254,12 +256,10 @@ class TrajectoryNode(Node):
         third_n = np.cross(self.N_FRETBOARD, self.N_NUT_TO_BRIDGE)
         third_n /= np.linalg.norm(third_n)
 
-        self.T_initialization = 3
         self.NOMINAL_R = np.column_stack(
             (self.N_FRETBOARD, self.N_NUT_TO_BRIDGE, third_n)
         )
-
-        print(self.NOMINAL_R)
+        self.N_SELECT = np.array(((0, 1, 0), (0, 0, 1)))
 
         ##############################################################
         # Setup the logistics of the node:
@@ -430,6 +430,7 @@ class TrajectoryNode(Node):
                 Rd_s.append(Rotn(n, alpha * s))
                 wd_s.append(n * alpha * sdot)
             record_chord_pos = True
+            n_dot_thumb = self.N_NUT_TO_BRIDGE * sdot
 
         else:
             # get the last chord end time
@@ -479,11 +480,11 @@ class TrajectoryNode(Node):
                 n, alpha = axisangle_from_R(R_target)
                 Rd_s.append(Rotn(n, alpha * s))
                 wd_s.append(n * alpha * sdot)
+            n_dot_thumb = np.zeros(3)
 
         wd = np.hstack(wd_s)
 
         pc_s, Rc_s, Jv_s, Jw_s, vd_s = [], [], [], [], []
-        N_SELECT = np.array(((0, 1, 0), (0, 0, 1)))
 
         modified_w = []
 
@@ -491,46 +492,44 @@ class TrajectoryNode(Node):
             pc, Rc, Jv, Jw = chain.fkin(self.qc)
             pc_s.append(pc)
             Rc_s.append(Rc)
-            Jw_s.append(N_SELECT @ Rc.T @ Jw)
-            modified_w.append(N_SELECT @ Rc.T @ wd_s[i])
+            Jw_s.append(self.N_SELECT @ Rc.T @ Jw)
+            modified_w.append(self.N_SELECT @ Rc.T @ wd_s[i])
             Jv_s.append(Jv)
-
-        print(s)
-        print(Rd_s[1])
-        print(Rc_s[1])
-        print()
 
         Jv = np.vstack(Jv_s)
         Jw = np.vstack(Jw_s)
-        # gamma = 0.00
-        # J_damped = (
-        #     np.linalg.inv(J6D_active.T @ J6D_active + gamma**2 * np.eye(28))
-        #     @ J6D_active.T
-        # )
         wd = np.hstack(modified_w)
         pc = np.hstack(pc_s)
 
         q_dot_q = self.lam_s * (self.q_rest - self.qc)
 
-        x_tip, _, Jv_s, _ = self.thumb_chain.fkin(self.qc)
-
+        # compute thumb task
+        # 1) radial cost forces the thumb's position to be on the neck
+        # 2) ensure orientation of the thumb is perpendicular to the fretboard axis
+        x_tip, R_thumb_tip, Jv_thumb, Jw_thumb = self.thumb_chain.fkin(self.qc)
         x_nut = np.array([-0.057821, 0.379461, -0.114779]).reshape(3, 1)
-
         n_nut_to_bridge = self.N_NUT_TO_BRIDGE.reshape(3, 1)
-
         x_tip = x_tip.reshape(3, 1)
         R = 0.025
-
         w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge
         grad_radial_cost = (
             -100
-            * Jv_s.T
+            * Jv_thumb.T
             @ (
                 4
                 * (w.T @ w - R**2)
                 * (np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T)
                 @ w
             )
+        )
+        cross_prod = np.cross(R_thumb_tip[:, 0], self.N_NUT_TO_BRIDGE).reshape(3, 1).T
+        Jw_thumb_tilda = cross_prod @ Jw_thumb
+        w_thumb_d = -(n_dot_thumb + 10 * self.N_NUT_TO_BRIDGE).T @ R_thumb_tip[:, 0]
+        null_space_radial = np.eye(28) - Jv_thumb.T @ np.linalg.pinv(Jv_thumb.T)
+
+        q_dot_t = (
+            grad_radial_cost
+            + null_space_radial @ np.linalg.pinv(Jw_thumb_tilda) * w_thumb_d
         )
         q_dot_t = grad_radial_cost.ravel()
 
@@ -563,7 +562,7 @@ class TrajectoryNode(Node):
             err_R = np.cross(
                 Rc_s[i][:, 0], self.N_FRETBOARD
             )  # get x axis vector and check its alignment with n
-            total_err_R.append(N_SELECT @ Rc_s[i].T @ err_R)
+            total_err_R.append(self.N_SELECT @ Rc_s[i].T @ err_R)
         # self.e = np.concatenate((err_p, np.hstack(total_err_R)))
         self.eR = np.hstack(total_err_R)
         self.ep = ep(pd, pc)
