@@ -367,9 +367,6 @@ class KinematicChain:
 
         ### PHASE 2: USE ABOVE INFOMATION TO BUILD THE JACOBIAN ###
         # Collect the Jacobian for each active joint.
-        # Jv = np.zeros((3, self.dofs))
-        # Jw = np.zeros((3, self.dofs))
-        # for i in range(self.dofs):
         Jv = np.zeros((3, total_DOFs))
         Jw = np.zeros((3, total_DOFs))
         for i in self.dofs:
