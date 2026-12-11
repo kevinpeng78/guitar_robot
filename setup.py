@@ -35,6 +35,7 @@ setup(
     entry_points={
         "console_scripts": [
             "bruh      = final_project_code.bruh:main",
+            "song = final_project_code.song:main"
         ],
     },
 )
