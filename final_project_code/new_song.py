@@ -531,7 +531,7 @@ class TrajectoryNode(Node):
         null_primary = np.eye(28) - np.linalg.pinv(Jp) @ Jp
 
         v_orientation = wd + self.lam * self.eR
-        beta = 0.5
+        beta = 0.01
         A = np.vstack(
             (
                 W_s @ Jw @ null_primary,
