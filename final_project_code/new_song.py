@@ -133,6 +133,9 @@ class TrajectoryNode(Node):
         self.thumb_chain = KinematicChain(
             self, "world", "thumb_tip", self.all_joint_names
         )
+        self.tertiary_chain = KinematicChain(
+            self, "world", "middle_mcp_spread_link", self.all_joint_names
+        )
 
         # Define the matching initial joint/task positions.
 
@@ -530,12 +533,25 @@ class TrajectoryNode(Node):
 
         null_primary = np.eye(28) - np.linalg.pinv(Jp) @ Jp
 
+        # tertiary task maximizes distance of MCP from fretboard
+        x_mcp, _, Jv_mcp, _ = self.tertiary_chain.fkin(self.qc)
+        x_mcp = x_mcp.reshape(3, 1)
+        w_mcp = P @ (x_mcp - x_nut)
+        r_mcp = (w_mcp.T @ w_mcp).item()
+        Jr_mcp = 2 * w_mcp.T @ Jv_mcp
+        R_mcp = 0.04
+        vr_mcp = R_mcp**2 - r_mcp
+        q_dot_s = np.linalg.pinv(Jr_mcp @ null_primary) @ (vr_mcp - Jr_mcp @ q_dot_p)
+        ps_space = np.vstack((Jp, Jr_mcp))
+        null_ps = np.eye(28) - np.linalg.pinv(ps_space) @ ps_space
+        q_dot_ps = q_dot_p + null_primary @ q_dot_s
+
         v_orientation = wd + self.lam * self.eR
         beta = 0.01
         A = np.vstack(
             (
-                W_s @ Jw @ null_primary,
-                np.sqrt(beta) * null_primary,
+                W_s @ Jw @ null_ps,
+                np.sqrt(beta) * null_ps,
             )
         )
         active_joint_mask = np.diag(
@@ -559,16 +575,16 @@ class TrajectoryNode(Node):
         q_dot_rest = self.lam_s * (modified_q_rest - self.qc)
         b = np.hstack(
             (
-                W_s @ (v_orientation - Jw @ q_dot_p),
-                np.sqrt(beta) * (q_dot_rest - q_dot_p),
+                W_s @ (v_orientation - Jw @ q_dot_ps),
+                np.sqrt(beta) * (q_dot_rest - q_dot_ps),
             )
         )
         J_Dinv = (
             lambda gamma: np.linalg.inv(A.T @ A + gamma**2 * np.eye(A.shape[1])) @ A.T
         )
-        q_dot_s = J_Dinv(0.01) @ b
+        q_dot_t = J_Dinv(0.01) @ b
 
-        qcdot = q_dot_p + null_primary @ q_dot_s
+        qcdot = q_dot_p + null_primary @ q_dot_s + q_dot_t
 
         # if (
         #     self.t >= self.T_initialization
