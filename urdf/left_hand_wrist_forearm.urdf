@@ -704,13 +704,21 @@
     </inertial>
   </link>
   <joint name="thumb_mcp_flexion" type="revolute">
-    <parent link="thumb_mcp_spread_link" />
-    <child link="thumb_proximal" />
-    <origin xyz="0 0 0" rpy="0 0 0" />
-    <axis xyz="0 1 0" />
-    <limit lower="-0.17" upper="1.05" effort="5" velocity="4" />
-    <dynamics damping="0.05" friction="0" />
-  </joint>
+  <parent link="thumb_mcp_spread_link" />
+  <child link="thumb_proximal" />
+  <origin xyz="0 0 0" rpy="-1.5707963 0 0" />
+  <axis xyz="0 -1 0" />
+  <limit lower="-0.17" upper="1.05" effort="5" velocity="4" />
+  <dynamics damping="0.05" friction="0" />
+</joint>
+  <!--<joint name="thumb_mcp_flexion" type="revolute">-->
+  <!--  <parent link="thumb_mcp_spread_link" />-->
+  <!--  <child link="thumb_proximal" />-->
+  <!--  <origin xyz="0 0 0" rpy="0 0 0" />-->
+  <!--  <axis xyz="0 1 0" />-->
+  <!--  <limit lower="-0.17" upper="1.05" effort="5" velocity="4" />-->
+  <!--  <dynamics damping="0.05" friction="0" />-->
+  <!--</joint>-->
   <link name="thumb_distal">
     <visual>
       <origin xyz="0.0115 0 0" rpy="0 1.5707963 0" />
@@ -736,7 +744,7 @@
     <parent link="thumb_proximal" />
     <child link="thumb_distal" />
     <origin xyz="0.03 0 0" rpy="0 0 0" />
-    <axis xyz="0 1 0" />
+    <axis xyz="0 -1 0" />
     <limit lower="0" upper="1.4" effort="5" velocity="4" />
     <dynamics damping="0.05" friction="0" />
   </joint>
