@@ -113,8 +113,11 @@ class TrajectoryNode(Node):
         self.thumb_chain = KinematicChain(
             self, "world", "thumb_tip", self.all_joint_names
         )
+        # self.tertiary_chain = KinematicChain(
+        #     self, "world", "thumb_distal", self.all_joint_names
+        # )
         self.tertiary_chain = KinematicChain(
-            self, "world", "thumb_distal", self.all_joint_names
+            self, "world", "middle_mcp_spread_link", self.all_joint_names
         )
 
         knuckle_joints = ["index", "middle", "ring", "little"]
@@ -201,17 +204,20 @@ class TrajectoryNode(Node):
             0.510,
             0.162,
         ]
-        q0_thumb = [
-            0.697,
-            0.690,
-            -0.049,
-            0.383,
-            0.316,
-        ]
+        q0_thumb = [0.594, 0.690, -0.049, 0.383, 0.316]
 
         self.q_rest = np.hstack(
             (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
         )
+
+        self.q_rest = np.array([
+        -0.350, 1.100, 1.500, 1.850, 0.600, 0.000, 0.000,
+        0.000, 0.241, 1.111, 0.705,
+        0.000, 0.231, 1.305, 0.851,
+        0.000, 0.211, 1.166, 0.760,
+        0.000, 0.433, 0.510, 0.162,
+        0.950, 0.690, -0.049, 0.383, 0.316,
+    ])
 
         self.NUM_FINGERS = 6
 
@@ -225,7 +231,15 @@ class TrajectoryNode(Node):
         }
         self.curr_chord_idx = 0
 
-        self.q0 = np.zeros(len(self.all_joint_names))
+        # self.q0 = np.zeros(len(self.all_joint_names))
+        self.q0 = np.array([
+            -0.350, 1.100, 1.500, 1.850, 0.600, 0.100, -0.120,
+            0.000, 0.241, 1.111, 0.705,
+            0.000, 0.231, 1.305, 0.851,
+            0.000, 0.211, 1.166, 0.760,
+            0.000, 0.433, 0.510, 0.162,
+            0.697, 0.690, -0.049, 0.383, 0.316,
+        ])
         p0_s, R0_s = [], []
         for i, chain in enumerate(self.chains):
             (p0, R0, _, _) = chain.fkin(self.q0)
@@ -238,10 +252,12 @@ class TrajectoryNode(Node):
         self.ep = np.zeros(self.NUM_FINGERS * 3)
         self.eR = np.zeros(self.NUM_FINGERS * 2)
         self.e_t = np.zeros(3)
+        self.e_thumb = np.zeros(4)
         self.lam = 20
         self.lam_s = 10
         self.lam_t = [10, 3, 3]
         self.lam_q = 0.01
+        self.last_t = 0
 
         self.last_chord_R_s = None
         self.T_initialization = 3
@@ -260,6 +276,7 @@ class TrajectoryNode(Node):
             (self.N_FRETBOARD, self.N_NUT_TO_BRIDGE, third_n)
         )
         self.N_SELECT = np.array(((0, 1, 0), (0, 0, 1)))
+        self.q_dot_t_prev = None
 
         ##############################################################
         # Setup the logistics of the node:
@@ -328,38 +345,6 @@ class TrajectoryNode(Node):
         self.timer.destroy()
         self.destroy_node()
 
-    def repulsion(self, q):
-        # consider knuckle 1 to be the "base"
-        # forces only push away from index (from index to little)
-        tau = np.zeros(len(q))
-        for i, (knuckle_chain, mcp_chain) in enumerate(
-            zip(self.knuckles, self.mcp_chains)
-        ):
-            # ignore the index
-            if i == 0:
-                continue
-
-            (x_curr_knuckle, _, _, _) = knuckle_chain.fkin(q)
-            (x_MCP, _, Jv, _) = mcp_chain.fkin(q)
-            Fwrist = 0
-            Twrist = 0
-            for j in range(1, i + 1):
-                (x_neighbor, _, _, _) = self.knuckles[i - j].fkin(q)
-                d = np.linalg.norm(x_curr_knuckle - x_neighbor)
-                F = (x_curr_knuckle - x_neighbor) / d**2
-
-                # Map the repulsion force acting at knuckle to the equivalent force
-                # and torque acting at the mcp_sprea;
-                knuckle_to_mcp = x_curr_knuckle - x_MCP
-                Fwrist += F
-                # Twrist += np.cross(knuckle_to_mcp, F)
-
-            # Convert the force/torque to joint torques (J^T).
-            # tau += np.vstack((Jv, Jw)).T @ np.concatenate((Fwrist, Twrist))
-            tau += Jv.T @ Fwrist
-
-        # Return the joint torques.
-        return tau
 
     # Update - send a new joint command every time step.
     def update(self):
@@ -430,7 +415,6 @@ class TrajectoryNode(Node):
                 Rd_s.append(Rotn(n, alpha * s))
                 wd_s.append(n * alpha * sdot)
             record_chord_pos = True
-            n_dot_thumb = self.N_NUT_TO_BRIDGE * sdot
 
         else:
             # get the last chord end time
@@ -475,12 +459,11 @@ class TrajectoryNode(Node):
                 pd = prev_chord_pos + (curr_chord_pos - prev_chord_pos) * s
                 vd = (curr_chord_pos - prev_chord_pos) * sdot
 
-            for i in range(self.NUM_FINGERS):
+            for i in range(self.NUM_FINGERS - 1):
                 R_target = self.last_chord_R_s[i].T @ self.NOMINAL_R
                 n, alpha = axisangle_from_R(R_target)
                 Rd_s.append(Rotn(n, alpha * s))
                 wd_s.append(n * alpha * sdot)
-            n_dot_thumb = np.zeros(3)
 
         wd = np.hstack(wd_s)
 
@@ -500,8 +483,9 @@ class TrajectoryNode(Node):
         Jw = np.vstack(Jw_s)
         wd = np.hstack(modified_w)
         pc = np.hstack(pc_s)
+        Jp = W_p @ Jv
+        q_dot_p = np.linalg.pinv(Jp) @ W_p @ (vd + self.lam * self.ep)
 
-        q_dot_q = self.lam_s * (self.q_rest - self.qc)
 
         # compute thumb task
         # 1) radial cost forces the thumb's position to be on the neck
@@ -511,51 +495,114 @@ class TrajectoryNode(Node):
         n_nut_to_bridge = self.N_NUT_TO_BRIDGE.reshape(3, 1)
         x_tip = x_tip.reshape(3, 1)
         R = 0.025
-        w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge
-        grad_radial_cost = (
-            -100
-            * Jv_thumb.T
-            @ (
-                4
-                * (w.T @ w - R**2)
-                * (np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T)
-                @ w
-            )
-        )
-        cross_prod = np.cross(R_thumb_tip[:, 0], self.N_NUT_TO_BRIDGE).reshape(3, 1).T
-        Jw_thumb_tilda = cross_prod @ Jw_thumb
-        w_thumb_d = -(n_dot_thumb + 10 * self.N_NUT_TO_BRIDGE).T @ R_thumb_tip[:, 0]
-        null_space_radial = np.eye(28) - Jv_thumb.T @ np.linalg.pinv(Jv_thumb.T)
+        # w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge
+        # w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge  + (Jv_thumb @ q_dot_p).reshape(3,1) * (self.t - self.last_t)
 
-        q_dot_t = (
-            grad_radial_cost
-            + null_space_radial @ np.linalg.pinv(Jw_thumb_tilda) * w_thumb_d
-        )
-        q_dot_t = grad_radial_cost.ravel()
+        P = np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T
+        w = P @ (x_tip - x_nut)
 
-        tau = self.repulsion(self.qc)
-        q_dot_q = self.lam_q * tau
+        w_hat = -(w / np.linalg.norm(w)).ravel()
+        third_n = np.cross(w_hat, self.N_NUT_TO_BRIDGE)
+        third_n /= np.linalg.norm(third_n)
+        R_target_thumb = np.column_stack((w_hat, self.N_NUT_TO_BRIDGE, third_n))
+
+        n, alpha = axisangle_from_R(R_target_thumb)
+        Rd_s[-1] = Rotn(n, alpha * s)
+        wd_thumb = n * alpha * sdot
+        print(w_hat)
+        print(x_tip)
+        print(R_thumb_tip)
+        print(R_target_thumb)
+        print()
+
 
         if record_chord_pos:
             self.last_chord_R_s = Rc_s
 
-        active_Jv = W_p @ Jv
+        null_primary = np.eye(28) - np.linalg.pinv(Jp) @ Jp
 
-        q_dot_s = np.linalg.pinv(W_s @ Jw) @ W_s @ (wd + self.lam * self.eR)
-        combined_primary_secondary_space = np.vstack((W_p @ Jv, W_s @ Jw))
+        modified_Jw_thumb = self.N_SELECT @ R_thumb_tip.T @ Jw_thumb
+        modified_wd_thumb = self.N_SELECT @ R_thumb_tip.T @ wd_thumb
 
-        qcdot = (
-            np.linalg.pinv(active_Jv) @ (W_p @ vd + self.lam * self.ep)  # primary task
-            + (np.eye(28) - np.linalg.pinv(active_Jv) @ active_Jv)
-            @ q_dot_s  # project second task into null space of primary task
-            + (
-                np.eye(28)
-                - np.linalg.pinv(combined_primary_secondary_space)
-                @ (combined_primary_secondary_space)
-            )
-            @ q_dot_t
+        n_back = np.array([-0.325620, -0.941424, -0.087711])
+        n_back = P @ n_back
+        n_back = n_back / np.linalg.norm(n_back)
+
+        r = (w.T @ w).item()
+        Jr = 2 * w.T @ Jv_thumb
+        vr = (R**2 - r)
+
+        J_back = n_back.reshape(1, 3) @ P @ Jv_thumb
+        v_back = (R - (n_back @ w.ravel()))
+        Js = np.vstack((Jr, J_back, modified_Jw_thumb))
+        vs = np.hstack((vr, v_back, modified_wd_thumb))
+
+        q_dot_s = np.linalg.pinv(Js @ null_primary) @ (
+            vs + 10 * self.e_thumb - Js @ q_dot_p
         )
 
+        primary_secondary_space = np.vstack((Jp, Js))
+        null_primary_secondary = (
+            np.eye(28)
+            - np.linalg.pinv(primary_secondary_space) @ primary_secondary_space
+        )
+        q_dot_ps = q_dot_p + null_primary @ q_dot_s
+
+        # tertiary task maximizes distance of MCP from fretboard
+        x_mcp, _, Jv_mcp, _ = self.tertiary_chain.fkin(self.qc)
+        x_mcp = x_mcp.reshape(3, 1)
+        w_mcp = P @ (x_mcp - x_nut)
+        r_mcp = (w_mcp.T @ w_mcp).item()
+        Jr_mcp = 2 * w_mcp.T @ Jv_mcp
+        R_mcp = 0.04
+        vr_mcp = (R_mcp**2 - r_mcp)
+        q_dot_t = np.linalg.pinv(Jr_mcp @ null_primary_secondary) @ (
+            vr_mcp - Jr_mcp @ q_dot_ps
+        )
+
+        pst_space = np.vstack((Jp, Js, Jr_mcp))
+        null_pst = (
+            np.eye(28)
+            - np.linalg.pinv(pst_space) @ pst_space
+        )
+        q_dot_pst = q_dot_p + null_primary @ q_dot_s + null_primary_secondary @ q_dot_t
+
+
+        v_orientation = wd + self.lam * self.eR
+        beta = 0.01
+        A = np.vstack((
+            W_s @ Jw @ null_pst,
+            np.sqrt(beta) * null_pst,
+        ))
+        q_dot_rest = self.lam_s * (self.q_rest - self.qc)
+        b = np.hstack((
+            W_s @ (v_orientation - Jw @ q_dot_pst),
+            np.sqrt(beta) * (q_dot_rest  - q_dot_pst)
+        ))
+        print(A.shape)
+        J_Dinv = lambda gamma: np.linalg.inv(A.T @ A + gamma**2 * np.eye(A.shape[1])) @ A.T
+        q_dot_q = J_Dinv(0.01) @ b
+
+        # if self.q_dot_t_prev is None:
+        #     q_dot_t = null_primary_secondary @ np.linalg.pinv(A) @ b
+        # else:
+        #     fuu = 0.1
+        #     q_dot_t = fuu * null_primary_secondary @ np.linalg.pinv(A) @ b + (1 - fuu) * self.q_dot_t_prev
+        # self.q_dot_t_prev = q_dot_t
+
+        # q_dot_t = np.linalg.pinv(W_s @ Jw @ null_primary_secondary) @ W_s @ (wd + self.lam * self.eR - Jw @ (q_dot_p +  null_primary @ q_dot_s))
+
+
+        ep_thumb = (R**2 - np.linalg.norm(w) ) * 0
+        eR_thumb = self.N_SELECT @ R_thumb_tip.T @ (np.cross(R_thumb_tip[:, 0], w_hat))
+        self.e_thumb = np.hstack((ep_thumb, 0, eR_thumb))
+
+        qcdot = (
+            q_dot_p
+            + null_primary @ q_dot_s
+            + null_primary_secondary @ q_dot_t
+            + null_pst @ q_dot_q
+        )
         self.qc += self.dt * qcdot
         total_err_R = []
         for i in range(self.NUM_FINGERS):
@@ -567,6 +614,7 @@ class TrajectoryNode(Node):
         self.eR = np.hstack(total_err_R)
         self.ep = ep(pd, pc)
         self.pd_data.append(pd)
+        self.last_t = self.t
 
         ##############################################################
         # Finish by publishing the data (joint and task commands).
