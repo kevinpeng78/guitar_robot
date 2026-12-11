@@ -1,6 +1,9 @@
 """song.py
-    
-    Guiar plays Riptide.
+
+   This is a skeleton for HW6 Problem 4.  PLEASE EDIT (SEARCH FOR FIXME)!
+
+   This uses the inverse kinematics from Problem 3, but adds a more
+   complex trajectory.
 
    Node:        /trajectory
    Publish:     /joint_states           sensor_msgs/JointState
@@ -131,18 +134,8 @@ class TrajectoryNode(Node):
             self, "world", "thumb_tip", self.all_joint_names
         )
 
-        knuckle_joints = ["index", "middle", "ring", "little"]
-        self.knuckles = [
-            KinematicChain(self, "world", f"{finger_name}_middle", self.all_joint_names)
-            for finger_name in knuckle_joints
-        ]
-        self.tertiary_chains = [
-            KinematicChain(
-                self, "world", f"{finger_name}_mcp_spread_link", self.all_joint_names
-            )
-            for finger_name in knuckle_joints
-        ]
-        # Define chords
+        # Define the matching initial joint/task positions.
+
         self.chains = [
             self.index_chain,
             self.middle_chain,
@@ -167,27 +160,36 @@ class TrajectoryNode(Node):
 
         self.chords = {
             #       index            middle           ring
-            "C": {1: (2, 1), 2: (4, 2), 3: (5, 3)},
-            "Am": {1: (2, 1), 2: (3, 2), 3: (4, 2)},
-            "G": {1: (5, 2), 2: (1, 3), 3: (6, 3)},
-            "D": {1: (3, 2), 2: (1, 2), 3: (2, 3)},
-            "A": {1: (4, 2), 2: (3, 2), 3: (2, 2)},
-            "E": {1: (3, 1), 2: (5, 2), 3: (4, 2)},
-            "Em": {2: (5, 2), 3: (4, 2)},
+            "C": {0: (2, 1), 1: (4, 2), 2: (5, 3)},
+            "Am": {0: (2, 1), 1: (3, 2), 2: (4, 2)},
+            "G": {0: (5, 2), 1: (1, 3), 2: (6, 3)},
+            "D": {0: (3, 2), 1: (1, 2), 2: (2, 3)},
+            "A": {0: (4, 2), 1: (3, 2), 2: (2, 2)},
+            "E": {0: (3, 1), 1: (5, 2), 2: (4, 2)},
+            "Em": {1: (5, 2), 2: (4, 2)},
         }
 
-        # define nominal natural position
         self.p0_s = []
         self.q0_s = []
 
         q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.1, -0.12]
-        q0_index = [-0.3, 0.241, 1.111, 0.705]
-        q0_middle = [0.1, 0.231, 1.305, 0.851]
+        q0_index = [0.0, 0.241, 1.111, 0.705]
+        q0_middle = [0.0, 0.231, 1.305, 0.851]
         q0_ring = [0.0, 0.211, 1.166, 0.76]
-        q0_little = [0.3, 0.433, 0.51, 0.162]
-
-        q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.0, 0.0]
-        q0_thumb = [0.65, 0.81, 0.35, 0.1, 1.4]
+        q0_little = [0.0, 0.433, 0.51, 0.162]
+        q0_thumb = [0.697, 0.69, -0.049, 0.383, 0.316]
+        #
+        # self.q_rest = np.hstack(
+        #     (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
+        # )
+        # q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.1, -0.12]
+        # q0_index = [-0.3, 0.241, 1.111, 0.705]
+        # q0_middle = [0.1, 0.231, 1.305, 0.851]
+        # q0_ring = [0.0, 0.211, 1.166, 0.76]
+        # q0_little = [0.3, 0.433, 0.51, 0.162]
+        #
+        # q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.0, 0.0]
+        # q0_thumb = [0.65, 0.81, 0.35, 0.1, 1.4]
 
         self.q_rest = np.hstack(
             (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
@@ -273,6 +275,7 @@ class TrajectoryNode(Node):
         self.ep = np.zeros(self.NUM_FINGERS * 3)
         self.eR = np.zeros(self.NUM_FINGERS * 2)
         self.e_t = np.zeros(3)
+        self.e_thumb = np.zeros(4)
         self.lam = 20
         self.lam_s = 10
         self.lam_t = [10, 3, 3]
@@ -305,7 +308,7 @@ class TrajectoryNode(Node):
         # self.pubtwist = self.create_publisher(TwistStamped, "/twist", 10)
         self.tfbroad = tf2_ros.TransformBroadcaster(self)
 
-        self.tip_names = ["wrist", "index", "middle", "ring", "little", "thumb"]
+        self.tip_names = ["index", "middle", "ring", "little", "thumb"]
         self.pose_pubs = {
             name: self.create_publisher(PoseStamped, f"/tip/{name}/pose", 10)
             for name in self.tip_names
@@ -477,8 +480,6 @@ class TrajectoryNode(Node):
                 self.chord_channel.play(self.chord_sounds[name])
                 self.last_played_idx = chord_idx
 
-        q_dot_q = self.lam_s * (self.q_rest - self.qc)
-
         # compute thumb task
         # 1) radial cost forces the thumb's position to be on the neck
         # 2) put thumb on the back side
@@ -528,19 +529,6 @@ class TrajectoryNode(Node):
         q_dot_p = np.linalg.pinv(Jp) @ vp
 
         null_primary = np.eye(28) - np.linalg.pinv(Jp) @ Jp
-
-        # primary_secondary_space = np.vstack((Jp, Js))
-        # null_primary_secondary = (
-        #     np.eye(28)
-        #     - np.linalg.pinv(primary_secondary_space) @ primary_secondary_space
-        # )
-        # q_dot_ps = q_dot_p + null_primary @ q_dot_s
-
-        # tertiary task maximizes distance of MCP from fretboard
-
-        # pst_space = np.vstack((Jp, Js, Jr_mcp))
-        # null_pst = np.eye(28) - np.linalg.pinv(pst_space) @ pst_space
-        # q_dot_pst = q_dot_p + null_primary @ q_dot_s + null_primary_secondary @ q_dot_t
 
         v_orientation = wd + self.lam * self.eR
         beta = 0.5
