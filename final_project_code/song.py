@@ -49,7 +49,9 @@ class Fingers(Enum):
 def make_chord(notes, sample_rate=44100):
     t = np.arange(2 * sample_rate) / sample_rate
     delay = int(0.018 * sample_rate)
-    audio = np.zeros(len(t) + delay * (len(notes) - 1))
+    beat_samples = round(60 / 102 * sample_rate)
+    up_offset = round(1.5 * beat_samples)
+    audio = np.zeros(len(t) + delay * (len(notes) - 1) + up_offset)
 
     for i, note in enumerate(notes):
         frequency = 440 * 2 ** ((note - 69) / 12)
@@ -59,8 +61,13 @@ def make_chord(notes, sample_rate=44100):
             + 0.5 * np.sin(2 * phase) * np.exp(-5 * t)
             + 0.25 * np.sin(3 * phase) * np.exp(-8 * t)
         )
-        start = i * delay
-        audio[start:start + len(t)] += string
+        down1 = i * delay
+        down2 = beat_samples + i * delay
+        up = up_offset + (len(notes) - 1 - i) * delay
+
+        audio[down1:down1 + len(t)] += string
+        audio[down2:down2 + len(t)] += 0.85 * string
+        audio[up:up + len(t)] += 0.65 * string
 
     samples = (25000 * audio / np.max(np.abs(audio))).astype(np.int16)
     return pygame.mixer.Sound(buffer=samples.tobytes())
@@ -243,13 +250,28 @@ class TrajectoryNode(Node):
 
         pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
         self.chord_channel = pygame.mixer.Channel(0)
-        self.chord_sounds = {
-            "Am": make_chord([45, 52, 57, 60, 64]),
-            "G": make_chord([43, 47, 50, 55, 59, 67]),
-            "C": make_chord([48, 52, 55, 60, 64]),
-            "Fmaj7": make_chord([53, 57, 60, 64]),
+        notes = {
+            "Am": [45, 52, 57, 60, 64],
+            "G": [43, 47, 50, 55, 59, 67],
+            "C": [48, 52, 55, 60, 64],
+            "Fmaj7": [53, 57, 60, 64],
         }
-        self.last_played_idx = None
+
+        self.chord_sounds = {}
+        for name, pitches in notes.items():
+            self.chord_sounds[name, "D"] = make_chord(pitches)
+            upstroke = make_chord(pitches[::-1])  # High strings first
+            upstroke.set_volume(0.7)
+            self.chord_sounds[name, "U"] = upstroke
+
+        pattern = ["D", None, "D", None, None, "U", "D", "U"]
+        self.strums = []
+        for name, beats in arrangement:
+            for stroke in pattern * (beats // 2):
+                self.strums.append((name, stroke))
+
+        self.strum_interval = beat / 4  # One sixteenth note
+        self.last_strum_step = -1
 
         self.q0 = self.q_rest.copy()
         p0_s, R0_s = [], []
@@ -324,7 +346,7 @@ class TrajectoryNode(Node):
         self.get_logger().info(
             "Running with dt of %f seconds (%fHz)" % (self.dt, 1 / self.dt)
         )
-        self.TIME_TO_REACH_CHORD = 1
+        self.TIME_TO_REACH_CHORD = 0.5
 
     def define_chord_positions(self, name):
         used_fingers = self.chords[name].keys()
@@ -491,16 +513,15 @@ class TrajectoryNode(Node):
         q_dot_p = np.linalg.pinv(Jp) @ W_p @ (vd + self.lam * self.ep)
 
 
-        if chord_idx != self.last_played_idx:
-            name = self.song[chord_idx][0]
-            reached = all(
-            np.linalg.norm(np.asarray(pc_s[finger]).reshape(3) - self.targets[string_fret]) <= 0.003
-            for finger, string_fret in self.chords[name].items()
-        )
+        if self.t >= self.T_initialization:
+            song_time = self.t - self.T_initialization
+            step = int(song_time / self.strum_interval)
 
-            if reached:
-                self.chord_channel.play(self.chord_sounds[name])
-                self.last_played_idx = chord_idx
+            if step != self.last_strum_step:
+                self.last_strum_step = step
+                name, stroke = self.strums[step % len(self.strums)]
+                if stroke is not None:
+                    self.chord_channel.play(self.chord_sounds[name, stroke])
 
         q_dot_q = self.lam_s * (self.q_rest - self.qc)
 
@@ -619,7 +640,7 @@ class TrajectoryNode(Node):
             q_dot_p
             + null_primary @ q_dot_s
             + null_primary_secondary @ q_dot_t
-            + null_pst @ q_dot_q
+            # + null_pst @ q_dot_q
             )
         if self.t >= self.T_initialization and t_wrap > chord_start + self.TIME_TO_REACH_CHORD:
             qcdot = np.linalg.pinv(Jp) @ (W_p @ (self.lam * (pd - pc)))
