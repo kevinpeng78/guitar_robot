@@ -388,7 +388,43 @@ class TrajectoryNode(Node):
 
         ##############################################################
         # COMPUTE THE TRAJECTORY AT THIS TIME INSTANCE.
-
+        if self.t > self.T_initialization + 12:
+                            fig, axs = plt.subplots(3)
+                            self.pd_data = np.array(self.pd_data)
+                            time = np.linspace(0, self.t, self.pd_data.shape[0])
+                            FINGER_NAMES = {
+                                1: "index",
+                                2: "middle",
+                                3: "ring",
+                                4: "little",
+                                5: "thumb",
+                            }
+                            for finger_idx in range(1, 5):
+                                axs[0].plot(
+                                    time,
+                                    self.pd_data[:, finger_idx * 3],
+                                    label=FINGER_NAMES[finger_idx],
+                                )
+                                axs[1].plot(
+                                    time,
+                                    self.pd_data[:, finger_idx * 3 + 1],
+                                    label=FINGER_NAMES[finger_idx],
+                                )
+                                axs[2].plot(
+                                    time,
+                                    self.pd_data[:, finger_idx * 3 + 2],
+                                    label=FINGER_NAMES[finger_idx],
+                                )
+                            axs[0].set_ylabel("x")
+                            axs[1].set_ylabel("y")
+                            axs[2].set_ylabel("z")
+                            plt.legend()
+                            plt.savefig("my_plot.png", dpi=300, bbox_inches="tight")
+                            plt.show()
+                
+                            self.future.set_result("Trajectory has ended")
+                            return
+        
         vd = np.zeros(self.NUM_FINGERS * 3)
 
         # flag to record the chord position
