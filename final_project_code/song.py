@@ -46,6 +46,7 @@ class Fingers(Enum):
     little = 4
     thumb = 5
 
+
 def make_chord(notes, sample_rate=44100):
     t = np.arange(2 * sample_rate) / sample_rate
     delay = int(0.018 * sample_rate)
@@ -60,7 +61,7 @@ def make_chord(notes, sample_rate=44100):
             + 0.25 * np.sin(3 * phase) * np.exp(-8 * t)
         )
         start = i * delay
-        audio[start:start + len(t)] += string
+        audio[start : start + len(t)] += string
 
     samples = (25000 * audio / np.max(np.abs(audio))).astype(np.int16)
     return pygame.mixer.Sound(buffer=samples.tobytes())
@@ -205,8 +206,7 @@ class TrajectoryNode(Node):
         # Chord Targets -- chord name: time to move to chord, time to release chord
 
         self.targets[(4, 3)] = tuple(
-    np.array(self.targets[(2, 3)]) / 3
-    + np.array(self.targets[(5, 3)]) * 2 / 3
+            np.array(self.targets[(2, 3)]) / 3 + np.array(self.targets[(5, 3)]) * 2 / 3
         )
         self.chords["Fmaj7"] = {1: (2, 1), 2: (3, 2), 3: (4, 3)}
 
@@ -222,10 +222,17 @@ class TrajectoryNode(Node):
 
         arrangement = (
             intro
-            + verse + pre_chorus + chorus
-            + verse + pre_chorus + chorus
-            + [("C", 8)] + bridge + main * 2
-            + chorus * 3 + outro
+            + verse
+            + pre_chorus
+            + chorus
+            + verse
+            + pre_chorus
+            + chorus
+            + [("C", 8)]
+            + bridge
+            + main * 2
+            + chorus * 3
+            + outro
         )
 
         self.song = []
@@ -348,7 +355,6 @@ class TrajectoryNode(Node):
             for finger_idx in range(self.NUM_FINGERS)
         ]
         return W_square, W_2_dof, np.hstack(full_x)
-
 
     # Shutdown
     def shutdown(self):
@@ -490,13 +496,15 @@ class TrajectoryNode(Node):
         Jp = W_p @ Jv
         q_dot_p = np.linalg.pinv(Jp) @ W_p @ (vd + self.lam * self.ep)
 
-
         if chord_idx != self.last_played_idx:
             name = self.song[chord_idx][0]
             reached = all(
-            np.linalg.norm(np.asarray(pc_s[finger]).reshape(3) - self.targets[string_fret]) <= 0.003
-            for finger, string_fret in self.chords[name].items()
-        )
+                np.linalg.norm(
+                    np.asarray(pc_s[finger]).reshape(3) - self.targets[string_fret]
+                )
+                <= 0.003
+                for finger, string_fret in self.chords[name].items()
+            )
 
             if reached:
                 self.chord_channel.play(self.chord_sounds[name])
@@ -513,8 +521,6 @@ class TrajectoryNode(Node):
         x_tip = x_tip.reshape(3, 1)
         R = 0.025
         # w = (x_tip - x_nut) - ((x_tip - x_nut).T @ n_nut_to_bridge) * n_nut_to_bridge
-
-
 
         P = np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T
         w = P @ (x_tip - x_nut)
@@ -546,10 +552,10 @@ class TrajectoryNode(Node):
 
         r = (w.T @ w).item()
         Jr = 2 * w.T @ Jv_thumb
-        vr = (R**2 - r)
+        vr = R**2 - r
 
         J_back = n_back.reshape(1, 3) @ P @ Jv_thumb
-        v_back = (R - (n_back @ w.ravel()))
+        v_back = R - (n_back @ w.ravel())
         Js = np.vstack((Jr, J_back, modified_Jw_thumb))
         vs = np.hstack((vr, v_back, modified_wd_thumb))
 
@@ -571,32 +577,34 @@ class TrajectoryNode(Node):
         r_mcp = (w_mcp.T @ w_mcp).item()
         Jr_mcp = 2 * w_mcp.T @ Jv_mcp
         R_mcp = 0.04
-        vr_mcp = (R_mcp**2 - r_mcp)
+        vr_mcp = R_mcp**2 - r_mcp
         q_dot_t = np.linalg.pinv(Jr_mcp @ null_primary_secondary) @ (
             vr_mcp - Jr_mcp @ q_dot_ps
         )
 
         pst_space = np.vstack((Jp, Js, Jr_mcp))
-        null_pst = (
-            np.eye(28)
-            - np.linalg.pinv(pst_space) @ pst_space
-        )
+        null_pst = np.eye(28) - np.linalg.pinv(pst_space) @ pst_space
         q_dot_pst = q_dot_p + null_primary @ q_dot_s + null_primary_secondary @ q_dot_t
-
 
         v_orientation = wd + self.lam * self.eR
         beta = 0.01
-        A = np.vstack((
-            W_s @ Jw @ null_pst,
-            np.sqrt(beta) * null_pst,
-        ))
+        A = np.vstack(
+            (
+                W_s @ Jw @ null_pst,
+                np.sqrt(beta) * null_pst,
+            )
+        )
         q_dot_rest = self.lam_s * (self.q_rest - self.qc)
-        b = np.hstack((
-            W_s @ (v_orientation - Jw @ q_dot_pst),
-            np.sqrt(beta) * (q_dot_rest  - q_dot_pst)
-        ))
+        b = np.hstack(
+            (
+                W_s @ (v_orientation - Jw @ q_dot_pst),
+                np.sqrt(beta) * (q_dot_rest - q_dot_pst),
+            )
+        )
         print(A.shape)
-        J_Dinv = lambda gamma: np.linalg.inv(A.T @ A + gamma**2 * np.eye(A.shape[1])) @ A.T
+        J_Dinv = (
+            lambda gamma: np.linalg.inv(A.T @ A + gamma**2 * np.eye(A.shape[1])) @ A.T
+        )
         q_dot_q = J_Dinv(0.01) @ b
 
         # if self.q_dot_t_prev is None:
@@ -608,20 +616,20 @@ class TrajectoryNode(Node):
 
         # q_dot_t = np.linalg.pinv(W_s @ Jw @ null_primary_secondary) @ W_s @ (wd + self.lam * self.eR - Jw @ (q_dot_p +  null_primary @ q_dot_s))
 
-
-        ep_thumb = (R**2 - np.linalg.norm(w) ) * 0
+        ep_thumb = (R**2 - np.linalg.norm(w)) * 0
         eR_thumb = self.N_SELECT @ R_thumb_tip.T @ (np.cross(R_thumb_tip[:, 0], w_hat))
         self.e_thumb = np.hstack((ep_thumb, 0, eR_thumb))
-
-
 
         qcdot = (
             q_dot_p
             + null_primary @ q_dot_s
             + null_primary_secondary @ q_dot_t
             + null_pst @ q_dot_q
-            )
-        if self.t >= self.T_initialization and t_wrap > chord_start + self.TIME_TO_REACH_CHORD:
+        )
+        if (
+            self.t >= self.T_initialization
+            and t_wrap > chord_start + self.TIME_TO_REACH_CHORD
+        ):
             qcdot = np.linalg.pinv(Jp) @ (W_p @ (self.lam * (pd - pc)))
         self.qc += self.dt * qcdot
         total_err_R = []

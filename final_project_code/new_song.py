@@ -199,7 +199,7 @@ class TrajectoryNode(Node):
         )
         self.q_not_playing = np.hstack(
             (
-                [-0.3],
+                [-0.4],
                 [0 for _ in range(3)],
                 [0 for _ in range(4)],
                 [0 for _ in range(4)],
@@ -338,7 +338,7 @@ class TrajectoryNode(Node):
         self.get_logger().info(
             "Running with dt of %f seconds (%fHz)" % (self.dt, 1 / self.dt)
         )
-        self.TIME_TO_REACH_CHORD = 1
+        self.TIME_TO_REACH_CHORD = 0.5
 
     def define_chord_positions(self, name):
         used_fingers = self.chords[name].keys()
@@ -528,6 +528,7 @@ class TrajectoryNode(Node):
         Jv = np.vstack(Jv_s)
         Jp = np.vstack((W_p @ Jv, J_thumb))
         vp = np.hstack((W_p @ (vd + self.lam * self.ep), v_thumb))
+        print(W_p.shape, Jp.shape, (W_p @ Jv).shape)
 
         q_dot_p = np.linalg.pinv(Jp) @ vp
 
@@ -582,7 +583,7 @@ class TrajectoryNode(Node):
         J_Dinv = (
             lambda gamma: np.linalg.inv(A.T @ A + gamma**2 * np.eye(A.shape[1])) @ A.T
         )
-        q_dot_t = J_Dinv(0.01) @ b
+        q_dot_t = J_Dinv(0.001) @ b
 
         qcdot = q_dot_p + null_primary @ q_dot_s + q_dot_t
 
