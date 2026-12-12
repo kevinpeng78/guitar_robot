@@ -13,7 +13,7 @@
 
     <link name="fretboard">
         <visual>
-        <origin xyz="-0.057821 0.379461 -0.114779" rpy="-1.482948 0.023231 -0.330954"/>
+        <origin xyz="-0.057821 0.379461 -0.112779" rpy="-1.482948 0.023231 -0.330954"/>
             <geometry>
                 <mesh filename="package://final_project_code/guitar_meshes/fretboard_assembly.dae" scale="1 1 1"/>
             </geometry>
