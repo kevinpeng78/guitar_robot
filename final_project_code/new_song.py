@@ -210,7 +210,7 @@ class TrajectoryNode(Node):
                 [0 for _ in range(3)],
                 [0 for _ in range(4)],
                 [0 for _ in range(4)],
-                [0.3],
+                [0.4],
                 [0 for _ in range(3)],
             )
         )
@@ -503,7 +503,7 @@ class TrajectoryNode(Node):
         x_nut = np.array([-0.057821, 0.379461, -0.114779]).reshape(3, 1)
         n_nut_to_bridge = self.N_NUT_TO_BRIDGE.reshape(3, 1)
         x_tip = x_tip.reshape(3, 1)
-        R = 0.025
+        R = 0.02
 
         P = np.eye(3) - n_nut_to_bridge @ n_nut_to_bridge.T
         w = P @ (x_tip - x_nut)
@@ -596,7 +596,7 @@ class TrajectoryNode(Node):
         )
         q_dot_t = J_Dinv(0.01) @ b
 
-        qcdot = q_dot_p + null_primary @ q_dot_s + q_dot_t
+        qcdot = q_dot_p + null_primary @ q_dot_s + null_ps @ q_dot_t
 
         if (
             self.t >= self.T_initialization
