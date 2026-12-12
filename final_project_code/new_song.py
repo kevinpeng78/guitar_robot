@@ -65,9 +65,9 @@ def make_chord(notes, sample_rate=44100):
         down2 = beat_samples + i * delay
         up = up_offset + (len(notes) - 1 - i) * delay
 
-        audio[down1:down1 + len(t)] += string
-        audio[down2:down2 + len(t)] += 0.85 * string
-        audio[up:up + len(t)] += 0.65 * string
+        audio[down1 : down1 + len(t)] += string
+        audio[down2 : down2 + len(t)] += 0.85 * string
+        audio[up : up + len(t)] += 0.65 * string
 
     samples = (25000 * audio / np.max(np.abs(audio))).astype(np.int16)
     return pygame.mixer.Sound(buffer=samples.tobytes())
@@ -188,18 +188,6 @@ class TrajectoryNode(Node):
         q0_ring = [0.0, 0.211, 1.166, 0.76]
         q0_little = [0.0, 0.433, 0.51, 0.162]
         q0_thumb = [0.697, 0.69, -0.049, 0.383, 0.316]
-        #
-        # self.q_rest = np.hstack(
-        #     (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
-        # )
-        # q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.1, -0.12]
-        # q0_index = [-0.3, 0.241, 1.111, 0.705]
-        # q0_middle = [0.1, 0.231, 1.305, 0.851]
-        # q0_ring = [0.0, 0.211, 1.166, 0.76]
-        # q0_little = [0.3, 0.433, 0.51, 0.162]
-        #
-        # q0_wrist = [-0.35, 1.9, 1.35, 1.85, -0.35, 0.0, 0.0]
-        # q0_thumb = [0.65, 0.81, 0.35, 0.1, 1.4]
 
         self.q_rest = np.hstack(
             (q0_wrist, q0_index, q0_middle, q0_ring, q0_little, q0_thumb)
@@ -207,11 +195,11 @@ class TrajectoryNode(Node):
         self.q_not_playing = np.hstack(
             (
                 [-0.4],
-                [0 for _ in range(3)],
-                [0 for _ in range(4)],
-                [0 for _ in range(4)],
+                [0.01 for _ in range(3)],
+                [0.01 for _ in range(4)],
+                [0.01 for _ in range(4)],
                 [0.4],
-                [0 for _ in range(3)],
+                [0.01 for _ in range(3)],
             )
         )
 
@@ -220,9 +208,8 @@ class TrajectoryNode(Node):
         # Chord Targets -- chord name: time to move to chord, time to release chord
 
         self.targets[(4, 3)] = tuple(
-            np.array(self.targets[(2, 3)]) / 3
-            + np.array(self.targets[(5, 3)]) * 2 / 3
-                )
+            np.array(self.targets[(2, 3)]) / 3 + np.array(self.targets[(5, 3)]) * 2 / 3
+        )
         self.chords["Fmaj7"] = {1: (2, 1), 2: (3, 2), 3: (4, 3)}
 
         beat = 60.0 / 102
@@ -237,10 +224,17 @@ class TrajectoryNode(Node):
 
         arrangement = (
             intro
-            + verse + pre_chorus + chorus
-            + verse + pre_chorus + chorus
-            + [("C", 8)] + bridge + main * 2
-            + chorus * 3 + outro
+            + verse
+            + pre_chorus
+            + chorus
+            + verse
+            + pre_chorus
+            + chorus
+            + [("C", 8)]
+            + bridge
+            + main * 2
+            + chorus * 3
+            + outro
         )
 
         self.song = []
@@ -255,6 +249,7 @@ class TrajectoryNode(Node):
             for i, (name, start, end) in enumerate(self.song)
         }
         self.curr_chord_idx = 0
+        self.prev_chord_pos = None
 
         pygame.mixer.init(frequency=44100, size=-16, channels=1, buffer=512)
         self.chord_channel = pygame.mixer.Channel(0)
@@ -301,7 +296,7 @@ class TrajectoryNode(Node):
         self.lam_q = 0.01
 
         self.last_chord_R_s = None
-        self.T_initialization = 3
+        self.T_initialization = 3.5
 
         # definitions for computing orientation targets
         self.N_FRETBOARD = -np.array(
@@ -354,9 +349,7 @@ class TrajectoryNode(Node):
         self.get_logger().info(
             "Running with dt of %f seconds (%fHz)" % (self.dt, 1 / self.dt)
         )
-<<<<<<< HEAD
-        self.TIME_TO_REACH_CHORD = 0.2
->>>>>>> 6f5ec63824a2c79b85479400f7865e7a45ae3ec8
+        self.TIME_TO_REACH_CHORD = 0.3
 
     def define_chord_positions(self, name):
         used_fingers = self.chords[name].keys()
@@ -406,7 +399,7 @@ class TrajectoryNode(Node):
         if self.t < self.T_initialization:
             (s, sdot) = goto(self.t, self.T_initialization, 0.0, 1.0)
             # the first chord position is actually the last one in the loop
-            W_p, W_s, first_chord_pos, used_fingers, _, _ = self.chord_targets[0]
+            W_p, W_s, first_chord_pos, used_fingers = self.define_chord_positions("C")
             pd = self.p0 + (first_chord_pos - self.p0) * s
             vd = (first_chord_pos - self.p0) * sdot
 
@@ -416,6 +409,7 @@ class TrajectoryNode(Node):
                 wd_s.append(n * alpha * sdot)
             record_chord_pos = True
             chord_idx = 0
+            self.prev_chord_pos = first_chord_pos
 
         else:
             chord_idx = self.curr_chord_idx
@@ -439,9 +433,12 @@ class TrajectoryNode(Node):
 
             (s, sdot) = goto(t_wrap - chord_start, self.TIME_TO_REACH_CHORD, 0.0, 1.0)
 
-            _, _, prev_chord_pos, _, _, _ = self.chord_targets[
-                (self.curr_chord_idx - 1) % len(self.chord_targets)
-            ]
+            if self.t > self.T_initialization + FIRST_END_TIME:
+                _, _, prev_chord_pos, _, _, _ = self.chord_targets[
+                    (self.curr_chord_idx - 1) % len(self.chord_targets)
+                ]
+            else:
+                prev_chord_pos = self.prev_chord_pos
 
             if t_wrap >= chord_end:
                 # go to next chord
@@ -488,14 +485,14 @@ class TrajectoryNode(Node):
         pc = np.hstack(pc_s)
 
         if self.t >= self.T_initialization:
-                    song_time = self.t - self.T_initialization
-                    step = int(song_time / self.strum_interval)
-        
-                    if step != self.last_strum_step:
-                        self.last_strum_step = step
-                        name, stroke = self.strums[step % len(self.strums)]
-                        if stroke is not None:
-                            self.chord_channel.play(self.chord_sounds[name, stroke])
+            song_time = self.t - self.T_initialization
+            step = int(song_time / self.strum_interval)
+
+            if step != self.last_strum_step:
+                self.last_strum_step = step
+                name, stroke = self.strums[step % len(self.strums)]
+                if stroke is not None:
+                    self.chord_channel.play(self.chord_sounds[name, stroke])
 
         # compute thumb task
         # 1) radial cost forces the thumb's position to be on the neck
